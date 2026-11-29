@@ -59,14 +59,26 @@ jobs:
         if: matrix.package == 'Packages/Destinations'
         run: brew install mosquitto
       # Tools have no tests, so they only build.
-      - name: Test
+      - name: Build
         env:
           PACKAGE: ${{ matrix.package }}
         run: |
           if [ -d "$PACKAGE/Tests" ]; then
-            swift test --package-path "$PACKAGE" --force-resolved-versions
+            swift build --package-path "$PACKAGE" --force-resolved-versions --build-tests
           else
             swift build --package-path "$PACKAGE" --force-resolved-versions
+          fi
+      # The suites finish in seconds, so a test run this long has hung.
+      # swift test holds its output until it exits when it writes to a pipe,
+      # which hides the test that hung; a pseudo terminal makes it print each
+      # test as it runs.
+      - name: Test
+        timeout-minutes: 10
+        env:
+          PACKAGE: ${{ matrix.package }}
+        run: |
+          if [ -d "$PACKAGE/Tests" ]; then
+            script -q /dev/null swift test --package-path "$PACKAGE" --force-resolved-versions --skip-build < /dev/null
           fi
 
   codegen:

@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import Destinations
 
-@Suite("pcapng with radiotap")
+@Suite("pcapng with radiotap", .timeLimit(.minutes(1)))
 struct PcapngTests {
     /// A beacon for SSID ExampleNet from BSSID 02:00:5e:00:00:01.
     static let beacon: [UInt8] = [

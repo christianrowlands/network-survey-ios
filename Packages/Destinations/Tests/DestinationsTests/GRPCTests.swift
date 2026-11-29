@@ -128,7 +128,7 @@ final class TestServer: @unchecked Sendable {
     }
 }
 
-@Suite("gRPC destination", .serialized)
+@Suite("gRPC destination", .serialized, .timeLimit(.minutes(1)))
 struct GRPCTests {
     @Test("Handshakes, then streams each record type with the device name stamped")
     func streams() async throws {

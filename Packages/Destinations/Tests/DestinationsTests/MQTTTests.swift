@@ -101,7 +101,7 @@ final class Subscriber: @unchecked Sendable {
     }
 }
 
-@Suite("MQTT destination", .serialized, .enabled(if: LocalBroker.available))
+@Suite("MQTT destination", .serialized, .enabled(if: LocalBroker.available), .timeLimit(.minutes(1)))
 struct MQTTTests {
     @Test("Publishes each record type to the NS Messaging topic under the prefix")
     func topics() async throws {
@@ -213,7 +213,7 @@ struct MQTTTests {
 
 #endif
 
-@Suite("Stream queue")
+@Suite("Stream queue", .timeLimit(.minutes(1)))
 struct StreamQueueTests {
     @Test("A limit counts queued and in-flight messages; 0 is unbounded")
     func limits() {

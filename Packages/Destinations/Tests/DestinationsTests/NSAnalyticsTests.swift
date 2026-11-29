@@ -80,7 +80,7 @@ final class TestClock: @unchecked Sendable {
     func advance(_ seconds: TimeInterval) { lock.withLock { value += seconds } }
 }
 
-@Suite("NS Analytics", .serialized)
+@Suite("NS Analytics", .serialized, .timeLimit(.minutes(1)))
 struct NSAnalyticsTests {
     static let api = URL(string: "https://ingest.example.net")!
     static let registration = NSAnalyticsRegistration(

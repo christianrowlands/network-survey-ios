@@ -5,7 +5,7 @@ import Testing
 @testable import Destinations
 
 #if os(macOS)
-@Suite("MQTT watchlist messages", .serialized, .enabled(if: LocalBroker.available))
+@Suite("MQTT watchlist messages", .serialized, .enabled(if: LocalBroker.available), .timeLimit(.minutes(1)))
 struct MQTTWatchlistTests {
     @Test("Matches and entry snapshots go to the Android topics, stamped, and the connect handler fires")
     func topics() async throws {

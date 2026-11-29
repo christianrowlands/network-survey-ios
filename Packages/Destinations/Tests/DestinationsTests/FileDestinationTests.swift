@@ -4,7 +4,7 @@ import NSMessaging
 import Testing
 @testable import Destinations
 
-@Suite("File destinations")
+@Suite("File destinations", .timeLimit(.minutes(1)))
 struct FileDestinationTests {
     func files(in directory: URL) throws -> [String] {
         try FileManager.default.contentsOfDirectory(atPath: directory.path).sorted()
