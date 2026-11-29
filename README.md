@@ -101,8 +101,9 @@ identifier of your own.
 
 Swift packages are pinned in each `Package.resolved`. The app has no
 analytics or ad SDKs. Crash reporting (Sentry, in `Packages/CrashReporting`)
-starts only when `SENTRY_DSN` is set in `Config/Local.xcconfig`, so builds from
-source send nothing.
+starts only when `SENTRY_DSN` is set in `Config/Local.xcconfig` and the build
+names a Sentry environment other than `local`, which the Release workflow does.
+Builds from source send nothing.
 
 ## Running tests
 

@@ -23,7 +23,7 @@ results with real boards and ideas are all welcome.
   track people. No gamification.
 - **No telemetry.** No analytics, ad or tracking SDKs. The one exception is
   crash reporting with Sentry (`Packages/CrashReporting`): it runs only in
-  builds with a DSN configured, the user can turn it off in Settings, and it
+  Release workflow builds with a DSN configured, the user can turn it off in Settings, and it
   must never carry survey data, location, screenshots or personal data.
 - **Few dependencies.** Each new Swift package needs a good reason, an
   Apache-2.0 compatible license, and an exact version pin. Run

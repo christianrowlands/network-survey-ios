@@ -10,11 +10,17 @@ public enum CrashReporter {
         public let release: String
         public let environment: String
 
-        /// Nil without a usable DSN: empty, or left unexpanded by the build
-        /// ("$(SENTRY_DSN)").
+        /// The environment of builds made outside the Release workflow, such as
+        /// one run from Xcode. They don't report: stopping or reinstalling the
+        /// app from Xcode reads to Sentry as the watchdog killing it.
+        public static let localEnvironment = "local"
+
+        /// Nil without a usable DSN (empty, or left unexpanded by the build as
+        /// "$(SENTRY_DSN)"), and for a local build.
         public init?(dsn: String?, release: String, environment: String) {
             let dsn = dsn?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            guard let url = URL(string: dsn), ["https", "http"].contains(url.scheme),
+            guard environment != Self.localEnvironment,
+                  let url = URL(string: dsn), ["https", "http"].contains(url.scheme),
                   url.host() != nil, url.user() != nil
             else { return nil }
             self.dsn = dsn

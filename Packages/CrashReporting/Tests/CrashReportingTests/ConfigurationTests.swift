@@ -15,4 +15,11 @@ struct ConfigurationTests {
     func missingDSN(dsn: String?) {
         #expect(CrashReporter.Configuration(dsn: dsn, release: "r", environment: "production") == nil)
     }
+
+    @Test("A local build doesn't report, even with a DSN")
+    func localBuild() {
+        let dsn = "https://abc123@o1.ingest.sentry.io/42"
+        #expect(CrashReporter.Configuration(dsn: dsn, release: "r", environment: "local") == nil)
+        #expect(CrashReporter.Configuration(dsn: dsn, release: "r", environment: "development") != nil)
+    }
 }

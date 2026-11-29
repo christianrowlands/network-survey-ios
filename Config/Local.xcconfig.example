@@ -6,6 +6,9 @@ DEVELOPMENT_TEAM =
 // Crash reports go to Sentry only when a DSN is set. "//" starts a comment in
 // an xcconfig file, so write the DSN's "//" as "/$()/".
 // SENTRY_DSN = https:/$()/<key>@<org>.ingest.us.sentry.io/<project>
+// Builds made here report as "local", which sends nothing. To check crash
+// reporting from Xcode, name another environment.
+// SENTRY_ENVIRONMENT = development
 // For the dSYM upload when archiving a Release build (also needs sentry-cli and
 // SENTRY_AUTH_TOKEN in the environment).
 // SENTRY_ORG = <org slug>

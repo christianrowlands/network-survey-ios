@@ -19,8 +19,9 @@ SWIFT_STRICT_CONCURRENCY = complete
 // anything; release builds set SENTRY_DSN in Config/Local.xcconfig.
 SENTRY_DSN =
 // The Sentry environment reports are filed under. The Release workflow sets
-// "production" on the archive command line; every other build, including a
-// local Release build with a DSN, reports as "local".
+// "production" on the archive command line. Every other build is "local" and
+// sends nothing, even with a DSN: to check crash reporting from Xcode, set
+// another name, such as "development", in Config/Local.xcconfig.
 SENTRY_ENVIRONMENT = local
 
 // NS Tower Service API key for the tower map. Empty here, so builds from source
