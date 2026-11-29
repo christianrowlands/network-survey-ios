@@ -278,6 +278,8 @@ public enum StoreQueries {
     }
 
     /// Strongest-observed positions of APs, clients and BLE devices.
+    /// Every branch names its columns, because a UNION takes its column
+    /// names from whichever SELECT comes first, and the AP one can be left out.
     public static func mapPoints(
         _ db: Database, sessionID: String, kinds: Set<ObservationKind> = [.ap, .client, .ble], bands: Set<NSBBand> = []
     ) throws -> [MapPoint] {
@@ -291,13 +293,13 @@ public enum StoreQueries {
         }
         if kinds.contains(.client) {
             parts.append("""
-                SELECT 'client', mac, NULL, bestLatitude, bestLongitude, bestRssi, band, randomized
+                SELECT 'client' AS kind, mac AS identity, NULL AS label, bestLatitude, bestLongitude, bestRssi, band, randomized
                 FROM client WHERE sessionId = :s AND bestLatitude IS NOT NULL\(bandFilter)
                 """)
         }
         if kinds.contains(.ble) && bands.isEmpty {
             parts.append("""
-                SELECT 'ble', address, name, bestLatitude, bestLongitude, bestRssi, 0, randomized
+                SELECT 'ble' AS kind, address AS identity, name AS label, bestLatitude, bestLongitude, bestRssi, 0 AS band, randomized
                 FROM bleDevice WHERE sessionId = :s AND bestLatitude IS NOT NULL
                 """)
         }

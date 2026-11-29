@@ -242,6 +242,13 @@ struct StoreTests {
             try StoreQueries.mapPoints($0, sessionID: "S1", kinds: [.ap], bands: [.ghz5])
         }
         #expect(fiveGHz.map(\.identity) == ["00:00:5E:00:53:02"])
+        // Without APs the first SELECT is the client one, which must still name its columns.
+        let noAPs = try await store.read {
+            try StoreQueries.mapPoints($0, sessionID: "S1", kinds: [.client, .ble])
+        }
+        #expect(Set(noAPs.map(\.identity)) == ["0A:00:00:00:00:01", "0A:00:00:00:00:B1"])
+        let bleOnly = try await store.read { try StoreQueries.mapPoints($0, sessionID: "S1", kinds: [.ble]) }
+        #expect(bleOnly.map(\.kind) == [.ble])
         let track = try await store.read { try StoreQueries.trackPoints($0, sessionID: "S1") }
         #expect(track.count == 2)
     }
