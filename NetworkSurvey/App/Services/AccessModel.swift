@@ -87,7 +87,14 @@ final class AccessModel {
     func refresh() async {
         let authorization = await locationProvider.authorization()
         location = LocationAccess(authorization: authorization, servicesEnabled: await servicesEnabled())
-        bluetooth = Self.bluetoothAccess(authorization: CBManager.authorization, power: powerState?())
+        bluetooth = Self.bluetoothAccess(authorization: await Self.bluetoothAuthorization(), power: powerState?())
+    }
+
+    /// Reading the Bluetooth authorization asks the privacy daemon and waits
+    /// for its answer, which has taken seconds, so it's read off the main
+    /// thread rather than holding up the UI every refresh.
+    private static func bluetoothAuthorization() async -> CBManagerAuthorization {
+        await Task.detached(priority: .utility) { CBManager.authorization }.value
     }
 
     /// Runs a location notice's action, then reads access again.
