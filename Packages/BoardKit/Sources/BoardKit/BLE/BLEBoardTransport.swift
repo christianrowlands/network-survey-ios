@@ -23,16 +23,19 @@ public actor BLEBoardTransport: BoardTransport {
         public var writeReady: Duration
         /// A board not heard for this long leaves the discovered list.
         public var discoveryExpiry: Duration
+        /// Acked delivery: least time between two AckRecords while records flow.
+        public var ackInterval: Duration
 
         public init(
             connect: Duration = .seconds(15), gattStep: Duration = .seconds(10), pairing: Duration = .seconds(60),
-            writeReady: Duration = .seconds(5), discoveryExpiry: Duration = .seconds(10)
+            writeReady: Duration = .seconds(5), discoveryExpiry: Duration = .seconds(10), ackInterval: Duration = .seconds(1)
         ) {
             self.connect = connect
             self.gattStep = gattStep
             self.pairing = pairing
             self.writeReady = writeReady
             self.discoveryExpiry = discoveryExpiry
+            self.ackInterval = ackInterval
         }
 
         public static let standard = Timing()
@@ -47,15 +50,20 @@ public actor BLEBoardTransport: BoardTransport {
         var controlBusy = false
         var controlQueue: [CheckedContinuation<Void, Never>] = []
         var pendingRequestID: UInt32?
+        /// The Hello awaiting its answer, to tell whether the phone asked for acked delivery.
+        var pendingHello: NSBHello?
+        var acks = RecordAckSchedule()
+        var ackInFlight = false
     }
 
     enum WaitKey: Hashable {
         case connect(UUID), gatt(UUID), read(UUID, BoardCharacteristic), notify(UUID, BoardCharacteristic)
-        case control(UUID), writeReady(UUID)
+        case control(UUID), writeReady(UUID), controlWrite(UUID)
 
         var peripheral: UUID {
             switch self {
-            case .connect(let id), .gatt(let id), .read(let id, _), .notify(let id, _), .control(let id), .writeReady(let id): id
+            case .connect(let id), .gatt(let id), .read(let id, _), .notify(let id, _), .control(let id), .writeReady(let id),
+                 .controlWrite(let id): id
             }
         }
     }
@@ -76,6 +84,7 @@ public actor BLEBoardTransport: BoardTransport {
 
     public nonisolated let central: any BLECentral
     nonisolated let store: any KnownBoardStore
+    nonisolated let streamStore: any RecordStreamStore
     nonisolated let timing: Timing
     nonisolated let discoveryBroadcaster = Broadcaster<[DiscoveredBoard]>(replaysLatest: true)
     nonisolated let eventBroadcaster = Broadcaster<BoardEvent>()
@@ -96,10 +105,16 @@ public actor BLEBoardTransport: BoardTransport {
     var lastPublish = Date.distantPast
     var pruneTask: Task<Void, Never>?
     var deferredRestore: [BLERestoredPeripheral]?
+    /// A survey consumes records (`setRecordsConsumed`).
+    var consumingRecords = false
 
-    public init(central: any BLECentral, store: any KnownBoardStore = InMemoryKnownBoardStore(), timing: Timing = .standard) {
+    public init(
+        central: any BLECentral, store: any KnownBoardStore = InMemoryKnownBoardStore(),
+        streamStore: any RecordStreamStore = InMemoryRecordStreamStore(), timing: Timing = .standard
+    ) {
         self.central = central
         self.store = store
+        self.streamStore = streamStore
         self.timing = timing
         let stored = store.load().compactMap { board in board.connectionKey.map { ($0, board) } }
         known = Dictionary(stored, uniquingKeysWith: { $1 })
@@ -120,9 +135,12 @@ public actor BLEBoardTransport: BoardTransport {
     /// A transport on CoreBluetooth. On iOS pass a restore identifier so the
     /// system can relaunch the app for board events (create it at launch).
     public static func coreBluetooth(
-        restoreIdentifier: String? = nil, store: any KnownBoardStore = UserDefaultsKnownBoardStore()
+        restoreIdentifier: String? = nil, store: any KnownBoardStore = UserDefaultsKnownBoardStore(),
+        streamStore: any RecordStreamStore = UserDefaultsRecordStreamStore()
     ) -> BLEBoardTransport {
-        BLEBoardTransport(central: CoreBluetoothCentral(restoreIdentifier: restoreIdentifier), store: store)
+        BLEBoardTransport(
+            central: CoreBluetoothCentral(restoreIdentifier: restoreIdentifier), store: store, streamStore: streamStore
+        )
     }
     #endif
 
@@ -223,11 +241,13 @@ public actor BLEBoardTransport: BoardTransport {
         defer { releaseControl(id) }
         guard links[id]?.state.isConnected == true else { throw .notConnected }
         links[id]?.pendingRequestID = request.requestID
+        if case .hello(let hello)? = request.command { links[id]?.pendingHello = hello }
         // The ATT write response only confirms delivery; the result is the indication.
         let result = await wait(.control(id), timeout: timeout) {
             central.write(data, to: .control, on: id, withResponse: true)
         }
         links[id]?.pendingRequestID = nil
+        links[id]?.pendingHello = nil
         guard case .response(let response) = try result.get() else { throw .malformedResponse }
         return response
     }
@@ -270,6 +290,7 @@ public actor BLEBoardTransport: BoardTransport {
             if let id { known[id] = nil }
             // The board may be stored under its stable ID while `board` is provisional.
             store.save(store.load().filter { $0.id != board && (id == nil || $0.connectionKey != id) })
+            streamStore.remove(id.map(publicID) ?? board)
         }
         if scanning { publishDiscoveries() }
     }
@@ -371,30 +392,6 @@ public actor BLEBoardTransport: BoardTransport {
         case .pairingRejected: .pairingRejected
         case .cancelled: .requested
         default: .failed(String(describing: error))
-        }
-    }
-
-    // MARK: - Control serialization
-
-    private func acquireControl(_ id: UUID) async {
-        guard links[id]?.controlBusy == true else {
-            links[id]?.controlBusy = true
-            return
-        }
-        await withCheckedContinuation { continuation in
-            links[id]?.controlQueue.append(continuation)
-        }
-    }
-
-    private func releaseControl(_ id: UUID) {
-        guard var link = links[id] else { return }
-        if link.controlQueue.isEmpty {
-            link.controlBusy = false
-            links[id] = link
-        } else {
-            let next = link.controlQueue.removeFirst()
-            links[id] = link
-            next.resume()  // Ownership passes to the next sender.
         }
     }
 }

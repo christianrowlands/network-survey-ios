@@ -6,7 +6,11 @@ extension BoardManager {
 
     /// Hello, then SetTime corrected by half a Ping round trip.
     func handshake(_ id: BoardID) async throws {
-        let response = try await send(.hello(.current(appVersion: appVersion)), to: id)
+        // Before Hello: its answer brings the first update, which may beat the response here.
+        boards[id]?.recordStream = nil
+        let position = await transport.recordStreamPosition(for: id)
+        let hello = NSBHello.current(appVersion: appVersion, resumeFrom: position, locationWindowSeconds: locationWindowSeconds)
+        let response = try await send(.hello(hello), to: id)
         let result: NSBHelloResult? = if case .hello(let hello)? = response.payload { hello } else { nil }
         if response.result == .incompatible || (response.result == .ok && result?.compatible == false) {
             let reason = Self.incompatibilityReason(boardMajor: result?.protocolMajor ?? boards[id]?.info?.protocolMajor)
@@ -28,6 +32,17 @@ extension BoardManager {
         eventOut.send(.ready(id))
     }
 
+    /// Hello again on a ready connection, from the phone's current resume
+    /// point. The board then sends every record it still holds from there
+    /// (protocol.md section 8).
+    func repeatHello(_ id: BoardID) async throws {
+        let position = await transport.recordStreamPosition(for: id)
+        let hello = NSBHello.current(appVersion: appVersion, resumeFrom: position, locationWindowSeconds: locationWindowSeconds)
+        let response = try await send(.hello(hello), to: id)
+        try expectOK(response)
+        if case .hello(let result)? = response.payload { boards[id]?.hello = result }
+    }
+
     static func incompatibilityReason(boardMajor: UInt32?) -> String {
         let app = UInt32(NSBProtocolVersion.major.rawValue)
         guard let board = boardMajor else { return "The board did not accept this app's protocol version \(app)." }
@@ -46,6 +61,7 @@ extension BoardManager {
             break
         case .connected(let info):
             boards[id]?.info = info
+            boards[id]?.turnedOff = false
             // A known board the transport connected on its own (state restoration).
             // Events lag, so check the link is still up: after a failed connect
             // the manager has already disconnected the board.
@@ -81,7 +97,10 @@ extension BoardManager {
             case .requested?, nil:
                 break
             }
-            scheduleResplit()
+            // A board that turned itself off stopped surveying: no grace for it
+            // (that is for a dropped board that keeps surveying), the others
+            // take its channels now.
+            scheduleResplit(after: boards[id]?.turnedOff == true ? .zero : resplitGrace)
         }
     }
 

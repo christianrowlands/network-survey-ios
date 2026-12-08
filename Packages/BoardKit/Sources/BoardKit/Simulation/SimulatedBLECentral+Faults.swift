@@ -12,6 +12,53 @@ extension SimulatedBLECentral {
         }
     }
 
+    /// Makes the board a protocol 1.1 board with acked delivery: records are
+    /// numbered and kept until acknowledged. `capacity` is its ring size in records.
+    public func enableAckedDelivery(on board: BoardID, capacity: Int = 4000, streamID: UInt32 = 0x5EED_1234) {
+        update(key(board)) { peripheral, _ in
+            peripheral.stream = SimulatedRecordStream(capacity: capacity, streamID: streamID)
+            return []
+        }
+    }
+
+    /// The board restarts: a new record stream, stored records gone. The link drops.
+    public func restartRecordStream(on board: BoardID, streamID: UInt32) {
+        update(key(board)) { peripheral, _ in
+            guard let old = peripheral.stream else { return [] }
+            peripheral.stream = SimulatedRecordStream(capacity: old.capacity, streamID: streamID)
+            guard peripheral.connected else { return [] }
+            peripheral.dropLink()
+            return [.disconnected(key(board), BLEError(domain: BLEError.cbErrorDomain, code: 6, message: "The connection has timed out."))]
+        }
+    }
+
+    /// Spare link capacity for backlog: backlog notifications per 100 ms tick.
+    public func setBacklogRate(_ batchesPerTick: Int, on board: BoardID) {
+        update(key(board)) { peripheral, _ in
+            peripheral.stream?.backlogBatchesPerTick = batchesPerTick
+            return []
+        }
+    }
+
+    /// AckRecords the board received (through_rseq of each), in order.
+    public func receivedAcks(_ board: BoardID) -> [UInt32] {
+        state.withLock { $0.peripherals[key(board)]?.stream?.acks ?? [] }
+    }
+
+    /// The board's stored records: first available and next rseq.
+    public func storedRecords(_ board: BoardID) -> (first: UInt32, next: UInt32)? {
+        state.withLock { state in state.peripherals[key(board)]?.stream.map { ($0.firstAvailable, $0.nextRseq) } }
+    }
+
+    /// Moves a board, with everything it stores and its survey, over from
+    /// another simulated central with the link down: an app relaunch, where
+    /// the board keeps running and the phone starts over.
+    func adoptBoard(_ board: BoardID, from other: SimulatedBLECentral) {
+        guard var peripheral = other.state.withLock({ $0.peripherals[other.key(board)] }) else { return }
+        peripheral.dropLink()
+        state.withLock { $0.peripherals[key(board)] = peripheral }
+    }
+
     /// Drops the next `count` control responses, so the phone times out.
     public func dropControlResponses(_ count: Int, on board: BoardID) {
         update(key(board)) { peripheral, _ in
@@ -37,6 +84,18 @@ extension SimulatedBLECentral {
             peripheral.dropLink()
             return [.disconnected(key(board), BLEError(domain: BLEError.cbErrorDomain, code: 6, message: "The connection has timed out."))]
         }
+    }
+
+    /// The board turns itself off (power button, auto-off, empty battery):
+    /// a Status with state OFF, then the link drops, and it does not
+    /// advertise until `turnOn`.
+    public func turnOff(_ board: BoardID) {
+        update(key(board)) { peripheral, _ in peripheral.turnOff() }
+    }
+
+    /// The board is turned on again and advertises; a pending connect completes.
+    public func turnOn(_ board: BoardID) {
+        setInRange(true, board)
     }
 
     public func setInRange(_ inRange: Bool, _ board: BoardID) {

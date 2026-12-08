@@ -100,6 +100,17 @@ extension SurveySessionController {
             try? await store.recordLoss(
                 sessionID: sessionID, boardID: board.description, count: records, reason: "boardDropped", at: at
             )
+        case .recordsLost(let board, let records, let restarted, let at):
+            await pipeline.noteLostRecords(records, boardRestarted: restarted)
+            if records > 0 {
+                try? await store.recordLoss(
+                    sessionID: sessionID, boardID: board.description, count: records, reason: "recordsLost", at: at
+                )
+            }
+            if restarted {
+                // The count is unknown: the board restarted before sending what it held.
+                try? await store.recordLoss(sessionID: sessionID, boardID: board.description, count: 0, reason: "boardRestarted", at: at)
+            }
         case .status:
             break
         }

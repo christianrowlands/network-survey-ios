@@ -47,7 +47,7 @@ struct BoardChip: View {
     var body: some View {
         let state = model.boardManager.boards[board]
         let connected = state?.connection.isConnected == true && state?.isReady == true
-        let drops = (state?.counters.droppedRecords ?? 0) + (state?.counters.missedNotifications ?? 0)
+        let drops = state?.counters.recordsLost ?? 0
         VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
             HStack(spacing: Theme.Spacing.xs) {
                 Dot(color: connected ? Theme.Colors.green : Theme.Colors.amber)

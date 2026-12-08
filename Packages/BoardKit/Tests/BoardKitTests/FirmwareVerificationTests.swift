@@ -200,7 +200,7 @@ struct FirmwareVerificationTests {
     @Test func everyOfficialModelHasAManifestName() {
         let official: [(NSBBoardModel, NSBChip)] = [
             (.esp32C5Devkitc1, .esp32C5), (.xiaoEsp32C5, .esp32C5), (.esp32C6Generic, .esp32C6),
-            (.esp32S3Generic, .esp32S3), (.esp32C3Generic, .esp32C3),
+            (.esp32S3Generic, .esp32S3), (.esp32C3Generic, .esp32C3), (.lilygoTDisplayC5, .esp32C5),
         ]
         for (model, chip) in official {
             #expect(model.manifestName != nil)

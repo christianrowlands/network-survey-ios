@@ -135,6 +135,21 @@ nonisolated final class CombinedBoardTransport: BoardTransport, Sendable {
         await owner.forgetKnownBoard(board, keepBond: keepBond)
     }
 
+    func recordStreamPosition(for board: BoardID) async -> RecordStreamPosition? {
+        guard let owner = try? owner(of: board, allowHiddenDemo: true) else { return nil }
+        return await owner.recordStreamPosition(for: board)
+    }
+
+    func setRecordsConsumed(_ consumed: Bool) async -> [BoardID] {
+        let demoBoards = await demo.setRecordsConsumed(consumed)
+        return demoBoards + (await bluetooth?.setRecordsConsumed(consumed) ?? [])
+    }
+
+    func discardUnsentRecords(for board: BoardID) async -> Int {
+        guard let owner = try? owner(of: board, allowHiddenDemo: true) else { return 0 }
+        return await owner.discardUnsentRecords(for: board)
+    }
+
     // MARK: - Routing
 
     func isDemo(_ board: BoardID) -> Bool {

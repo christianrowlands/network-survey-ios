@@ -145,7 +145,8 @@ public final class SurveyModel {
                 recordsPerSecond: Int(status?.recordsPerSec ?? 0),
                 batteryMillivolts: status.flatMap { $0.hasBatteryMv ? Int($0.batteryMv) : nil },
                 ringFillPercent: Int(status?.ringFillPercent ?? 0),
-                drops: Int(status?.droppedRecords ?? 0) + board.missedNotifications,
+                drops: Int((board.hasAckedDelivery ? status?.droppedUnnumberedRecords : status?.droppedRecords) ?? 0)
+                    + board.missedNotifications + board.counters.lostRecords,
                 recordCount: board.recordCount
             )
         }

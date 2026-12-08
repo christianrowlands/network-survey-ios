@@ -14,10 +14,12 @@ extension BoardManager {
         router.beginSurvey()
         for id in boards.keys { boards[id]?.counters = BoardCounters() }
         self.capture = capture
+        await beginConsumingRecords()
         let plan = await rebalance(force: Set(readyBoards))
         let started = readyBoards.filter { boards[$0]?.assignment != nil && boards[$0]?.issue == nil }
         guard !started.isEmpty else {
             self.capture = nil
+            _ = await transport.setRecordsConsumed(false)
             let issue = readyBoards.compactMap { boards[$0]?.issue }.first
             throw issue.map { BoardManagerError.rejected(.error, "\($0)") } ?? BoardManagerError.notReady
         }
@@ -26,16 +28,26 @@ extension BoardManager {
 
     /// Stops every board. Waits for a re-plan in progress, which sees the survey
     /// end and stops configuring, so no board is started after this returns.
-    public func stopSurvey() async {
+    ///
+    /// With `drain`, boards with acked delivery then send what they stored
+    /// before Stop (a backlog after a dropout can be large) and this waits for
+    /// it, so the survey still stores those records: see `drainStoppedBoards`.
+    /// When this returns no survey consumes records any more, so records that
+    /// arrive later are not acknowledged and stay on the board for the next survey.
+    public func stopSurvey(drain: Bool = true) async {
         capture = nil
         resplitTask?.cancel()
         resplitTask = nil
         await acquireRebalanceGate()
-        defer { releaseRebalanceGate() }
+        var stopped: Set<BoardID> = []
         for id in readyBoards {
-            _ = try? await stop(id)
+            boards[id]?.recordStream?.drained = false  // Only a Status after Stop can say so.
+            if (try? await stop(id)) != nil, boards[id]?.hasAckedDelivery == true { stopped.insert(id) }
             boards[id]?.assignment = nil
         }
+        releaseRebalanceGate()
+        if drain { await drainStoppedBoards(stopped) }
+        _ = await transport.setRecordsConsumed(false)
     }
 
     /// Sets a board's role; replans right away while a survey runs.
@@ -104,11 +116,11 @@ extension BoardManager {
 
     /// After a link loss the dropped board keeps its channels for `resplitGrace`
     /// (it keeps surveying and buffering), then the others take them over.
-    func scheduleResplit() {
+    func scheduleResplit(after grace: Duration? = nil) {
         guard capture != nil else { return }
         resplitTask?.cancel()
-        resplitTask = Task { [weak self, resplitGrace] in
-            try? await Task.sleep(for: resplitGrace)
+        resplitTask = Task { [weak self, grace = grace ?? resplitGrace] in
+            try? await Task.sleep(for: grace)
             guard !Task.isCancelled else { return }
             await self?.rebalance()
         }
@@ -131,6 +143,12 @@ extension BoardManager {
 
     /// Retries with backoff while the board is wanted. Bond, pairing and
     /// compatibility failures stop the loop: they need the user.
+    ///
+    /// A board that turned itself off (`BoardState.turnedOff`) is not
+    /// retried: it does not advertise until it is turned on. The loop then
+    /// makes one connect request with no time limit and no attempt count,
+    /// which the system completes when the board advertises again, and the
+    /// board shows as turned off rather than reconnecting.
     func startReconnect(_ id: BoardID) {
         reconnectTasks[id]?.cancel()
         reconnectTasks[id] = Task { [weak self] in
@@ -141,10 +159,15 @@ extension BoardManager {
     private func reconnectLoop(_ id: BoardID) async {
         var attempt = 0
         while !Task.isCancelled, wanted.contains(id) {
-            attempt += 1
-            boards[id, default: BoardState()].reconnect = ReconnectState(attempt: attempt, nextAttempt: nil)
+            let off = boards[id]?.turnedOff == true
+            if off {
+                boards[id]?.reconnect = nil
+            } else {
+                attempt += 1
+                boards[id, default: BoardState()].reconnect = ReconnectState(attempt: attempt, nextAttempt: nil)
+            }
             do {
-                try await establish(id)
+                try await establish(id, timeout: off ? nil : reconnectPolicy.attemptTimeout)
                 // The link dropped again while re-planning: go around once more.
                 if droppedWhileBusy.remove(id) != nil {
                     beginGap(id)
@@ -162,6 +185,11 @@ extension BoardManager {
                     // A backoff would only delay the reconnect once Bluetooth is back.
                     await waitForBluetooth()
                     attempt = 0
+                    continue
+                }
+                if off, boards[id]?.turnedOff == true {
+                    // The wait itself failed (not a retry): ask again after a pause.
+                    try? await Task.sleep(for: reconnectPolicy.maxDelay)
                     continue
                 }
                 eventOut.send(.reconnectAttemptFailed(id, attempt: attempt, error: String(describing: error)))
@@ -187,14 +215,15 @@ extension BoardManager {
 
     /// Connects if needed, says Hello, and puts the board back into the survey.
     /// A link loss meanwhile is left in `droppedWhileBusy` for the caller.
-    func establish(_ id: BoardID) async throws {
+    func establish(_ id: BoardID, timeout: Duration?) async throws {
         beginBusy(id)
         defer { busy.remove(id) }
         if boards[id]?.connection.isConnected != true {
-            try await transport.connect(id, timeout: reconnectPolicy.attemptTimeout)
+            try await transport.connect(id, timeout: timeout)
         }
         try await handshake(id)
         await rebalance(force: [id])
+        await stopIfNoSurvey(id)
     }
 
     /// The transport connected a known board by itself (state restoration). It

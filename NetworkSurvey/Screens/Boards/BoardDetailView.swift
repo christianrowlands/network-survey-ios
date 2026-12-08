@@ -12,6 +12,7 @@ struct BoardDetailView: View {
     @State private var message: String?
     @State private var confirmingRemove = false
     @State private var confirmingErase = false
+    @State private var confirmingDiscard = false
     /// The Settings > Bluetooth walkthrough; `reconnect` false after an erase.
     @State private var forgetGuide: ForgetGuide?
     /// Close this screen when the walkthrough closes (the Scout is gone).
@@ -49,9 +50,23 @@ struct BoardDetailView: View {
                     if state?.assignment != nil {
                         LabeledContent("Records", value: "\(status.recordsPerSec)/s")
                     }
-                    let lost = (state?.counters.droppedRecords ?? 0) + (state?.counters.missedNotifications ?? 0)
+                    let lost = state?.counters.recordsLost ?? 0
                     LabeledContent("Records lost", value: lost.formatted())
                         .foregroundStyle(lost > 0 ? Theme.Colors.amberText : Theme.Colors.ink)
+                    if Self.holdsRecordsForNextSurvey(state, manager: model.boardManager) {
+                        heldRecordsRow(status, name: name)
+                    } else if state?.hasAckedDelivery == true, status.backlogBytes > 0 {
+                        // Records stored while the link was down, still on their way.
+                        LabeledContent(
+                            "Catching up",
+                            value: "\(Int64(status.backlogBytes).formatted(.byteCount(style: .file))) to go"
+                        )
+                    }
+                    if let ended = Self.stopText(status.stopReason) {
+                        // Explains a gap in the survey: the Scout stopped on its own while away.
+                        LabeledContent("Stopped capturing", value: ended)
+                            .foregroundStyle(Theme.Colors.amberText)
+                    }
                 }
                 .monospacedDigit()
                 .panelRows()
@@ -187,6 +202,48 @@ struct BoardDetailView: View {
         case .pairingRejected: "Pairing did not finish"
         case .incompatible: "Firmware update needed"
         case .configureFailed: "The Scout could not start"
+        }
+    }
+
+    /// With no survey running, the Scout holds records no survey has stored
+    /// yet (for example from a survey that ended while it was out of range).
+    static func holdsRecordsForNextSurvey(_ state: BoardManager.BoardState?, manager: BoardManager) -> Bool {
+        guard manager.capture == nil, manager.drain == nil, let state, state.hasAckedDelivery else { return false }
+        if state.recordStream?.withheldRecords ?? 0 > 0 { return true }
+        return state.status?.state == .idle && state.status?.backlogBytes ?? 0 > 0
+    }
+
+    /// Held records go into the next survey; Discard frees them on the Scout.
+    @ViewBuilder private func heldRecordsRow(_ status: NSBBoardStatus, name: String) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+            LabeledContent(
+                "Waiting for a survey",
+                value: status.backlogBytes > 0 ? Int64(status.backlogBytes).formatted(.byteCount(style: .file)) : "Records"
+            )
+            Text("The Scout kept records no survey has saved yet. Start a survey to save them, or discard them.")
+                .font(Theme.Fonts.body)
+                .foregroundStyle(Theme.Colors.ink2)
+            Button("Discard", role: .destructive) { confirmingDiscard = true }
+                .accessibilityIdentifier("board.discardHeld")
+                .confirmationDialog("Discard records on \(name)?", isPresented: $confirmingDiscard, titleVisibility: .visible) {
+                    Button("Discard", role: .destructive) {
+                        Task { await model.boardManager.discardStoredRecords(board) }
+                    }
+                    Button("Keep", role: .cancel) {}
+                } message: {
+                    Text("The Scout deletes them. They will not be in any survey.")
+                }
+        }
+    }
+
+    /// Why a Scout without the phone ended its survey by itself, if it did.
+    static func stopText(_ reason: NSBStopReason) -> String? {
+        switch reason {
+        case .orphanTimeout: "Out of range too long"
+        case .locationWindow: "Out of range longer than this iPhone keeps locations"
+        case .storageFull: "Storage full"
+        case .orphanLimit: "Out of range for the longest time allowed"
+        default: nil
         }
     }
 

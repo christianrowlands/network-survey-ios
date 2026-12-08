@@ -78,15 +78,28 @@ struct FramingFixtureTests {
         #expect(batch.batch.records.compactMap(\.recordKind) == [.ap, .client, .probe, .ble, .gps])
     }
 
-    @Test("Exact fit: one 173-byte AP record fills an MTU 185 notification")
+    @Test("Exact fit: one 165-byte AP record in an acked batch fills an MTU 185 notification")
     func exactFit() throws {
-        var decoder = BoardNotificationDecoder()
         let data = try Self.fixture("records_exact_fit_mtu185_seq42")
         #expect(data.count == 185 - 3)
+        // 17 bytes of framing are reserved for every record (protocol 1.1): a
+        // 5-byte first_rseq varint and the backlog flag still fit.
+        var decoder = BoardNotificationDecoder()
         let batch = try #require(decoder.decodeRecords(data, receivedAt: Date()).first)
         #expect(batch.sequence == 42 && batch.batch.timeSynced)
+        #expect(batch.batch.firstRseq == 268_435_456 && batch.isBacklog)
         let record = try #require(batch.batch.records.first)
         #expect(batch.batch.records.count == 1 && record.recordKind == .ap)
-        #expect(try record.serializedData().count == 173)
+        #expect(try record.serializedData().count == 165)
+        // With acked delivery on, the record is new and is kept.
+        var acked = BoardNotificationDecoder()
+        acked.beginAckedDelivery(.with {
+            $0.recordsAck = true
+            $0.streamID = 1
+            $0.firstAvailableRseq = 268_435_456
+            $0.nextRseq = 268_435_460
+        }, requested: true, saved: nil)
+        #expect(try acked.decodeRecords(data, receivedAt: Date()).first?.batch.records.count == 1)
+        #expect(acked.streamPosition?.through == 268_435_456)
     }
 }

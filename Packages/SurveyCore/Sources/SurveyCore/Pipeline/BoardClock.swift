@@ -44,23 +44,39 @@ struct BoardClock {
 /// Recent fixes from one source, for finding the fix closest to a record's
 /// time. Records that a board buffered while disconnected arrive late and are
 /// still placed where they were observed.
+///
+/// Fixes closer than `minSpacing` to a kept one are skipped, so the history
+/// always spans at least `(capacity - 1) * minSpacing`: with the default 7200
+/// fixes, 7199 seconds, about 2 hours. That is the location window boards are
+/// told in Hello (`RecordPipeline.locationWindowSeconds`), so a board without
+/// its phone stops before its records get too old to place. A fix takes 96
+/// bytes, so a full history is about 0.7 MB (0.8 MB with the trim slack) per
+/// source.
 struct LocationHistory {
+    static let defaultCapacity = 7200
+    static let minSpacing: TimeInterval = 1
+
     private(set) var samples: [LocationSample] = []
     let capacity: Int
 
-    init(capacity: Int = 1800) {
+    init(capacity: Int = defaultCapacity) {
         self.capacity = capacity
     }
 
     var latest: LocationSample? { samples.last }
 
+    /// The span the default history always covers, in seconds.
+    static var guaranteedSpanSeconds: Int { (defaultCapacity - 1) * Int(minSpacing) }
+
     mutating func append(_ sample: LocationSample) {
-        if let last = samples.last, sample.timestamp < last.timestamp {
-            let index = samples.firstIndex { $0.timestamp > sample.timestamp } ?? samples.endIndex
-            samples.insert(sample, at: index)
-        } else {
-            samples.append(sample)
+        let index = samples.last.map { sample.timestamp < $0.timestamp } == true
+            ? samples.firstIndex { $0.timestamp > sample.timestamp } ?? samples.endIndex
+            : samples.endIndex
+        let tooClose = [index - 1, index].contains { neighbor in
+            samples.indices.contains(neighbor) && abs(samples[neighbor].timestamp.timeIntervalSince(sample.timestamp)) < Self.minSpacing
         }
+        guard !tooClose else { return }
+        samples.insert(sample, at: index)
         // Trim in chunks so appends stay cheap.
         if samples.count > capacity + capacity / 8 { samples.removeFirst(samples.count - capacity) }
     }

@@ -8,7 +8,7 @@ extension AppModel {
     var boardsInUse: [BoardID] {
         boardManager.boards
             .filter { $0.value.connection.isConnected || $0.value.reconnect != nil || $0.value.assignment != nil
-                || $0.value.connection == .connecting }
+                || $0.value.connection == .connecting || $0.value.turnedOff }
             .map(\.key)
             .sorted { lhs, rhs in
                 (isDemo(lhs) ? 1 : 0, shortID(lhs)) < (isDemo(rhs) ? 1 : 0, shortID(rhs))

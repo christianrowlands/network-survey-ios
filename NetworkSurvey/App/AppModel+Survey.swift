@@ -158,7 +158,7 @@ extension AppModel {
         let batteries = connected.compactMap { $0.status.flatMap(BoardBattery.percent) }
         let delivered = survey.counters.delivered.filter { $0.key != .deviceStatus }.values.reduce(0, +)
         let problem = boards.contains { $0.reconnect != nil || !$0.connection.isConnected || $0.issue != nil }
-        let lost = boards.reduce(0) { $0 + $1.counters.droppedRecords + $1.counters.missedNotifications }
+        let lost = boards.reduce(0) { $0 + $1.counters.recordsLost }
         if lost > lostRecords.total { lostRecords = (lost, Date()) } else if lost < lostRecords.total { lostRecords.total = lost }
         return SurveyActivityAttributes.ContentState(
             recordCount: delivered, accessPoints: survey.uniqueCounts.accessPoints, clients: survey.uniqueCounts.clients,

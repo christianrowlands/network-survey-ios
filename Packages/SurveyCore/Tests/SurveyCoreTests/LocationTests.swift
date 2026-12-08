@@ -60,6 +60,37 @@ struct LocationTests {
         #expect(history.latest?.latitude == 5)
     }
 
+    @Test("The history holds two hours of 1 Hz fixes in under 1 MB")
+    func historyCapacity() {
+        #expect(LocationHistory().capacity == 7200)
+        #expect(RecordPipeline.locationWindowSeconds == 7199)
+        #expect(RecordPipeline.locationWindowSeconds == BoardManager.defaultLocationWindowSeconds)
+        // Trimming lets it grow by an eighth before cutting back.
+        let worstCase = MemoryLayout<LocationSample>.stride * (LocationHistory.defaultCapacity * 9 / 8)
+        #expect(worstCase < 1_000_000, "\(MemoryLayout<LocationSample>.stride) bytes a fix")
+        var history = LocationHistory()
+        for second in 0..<9_000 {
+            history.append(Fixtures.phoneFix(latitude: Double(second), time: now + TimeInterval(second)))
+        }
+        #expect(history.samples.count <= 7200 * 9 / 8)
+        #expect(history.nearest(to: now + 9_000 - 7_100)?.latitude == 1_900)
+    }
+
+    @Test("Fixes closer than a second to a kept one are skipped, so the span is guaranteed")
+    func historySpacing() {
+        var history = LocationHistory(capacity: 4)
+        for tenth in 0..<100 {  // 10 Hz for 10 seconds.
+            history.append(Fixtures.phoneFix(latitude: Double(tenth), time: now + TimeInterval(tenth) / 10))
+        }
+        let times = history.samples.map(\.timestamp)
+        #expect(zip(times, times.dropFirst()).allSatisfy { $1.timeIntervalSince($0) >= 1 })
+        #expect(history.samples.count >= 4 && times.last!.timeIntervalSince(times.first!) >= 3)
+        // A late fix between two kept ones is skipped too when it is too close.
+        let before = history.samples.count
+        history.append(Fixtures.phoneFix(latitude: -1, time: times[1] + 0.5))
+        #expect(history.samples.count == before)
+    }
+
     @Test("Board time to wall time")
     func boardClock() {
         var clock = BoardClock()

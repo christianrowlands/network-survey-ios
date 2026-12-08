@@ -1,6 +1,7 @@
 import BoardProtocol
 import Foundation
 import Observation
+import os
 import Synchronization
 
 /// Owns a `BoardTransport` and up to four boards: discovery, connect with
@@ -16,6 +17,13 @@ import Synchronization
 @Observable
 public final class BoardManager {
     public static let maxBoards = 4
+    /// Seconds of location history SurveyCore always keeps to place records
+    /// that arrive late (`RecordPipeline.locationWindowSeconds`: 7200 fixes at
+    /// least 1 s apart). Sent in Hello so a board without a phone stops before
+    /// its records get older than that. A lower bound; the board caps it at
+    /// its own hard limit.
+    public nonisolated static let defaultLocationWindowSeconds: UInt32 = 7199
+    static let log = Logger(subsystem: "app.networksurvey.BoardKit", category: "manager")
 
     public struct BoardState: Sendable {
         public var connection: BoardConnectionState = .disconnected(nil)
@@ -33,6 +41,16 @@ public final class BoardManager {
         public var hello: NSBHelloResult?
         /// A firmware update owns the board; the manager leaves it alone.
         public var isUpdating = false
+        /// The latest record stream update, with acked delivery (protocol 1.1).
+        public var recordStream: RecordStreamUpdate?
+        /// The board said it was turning itself off (`BoardStatus.state` OFF).
+        /// It stops advertising until it is turned on, so the phone does not
+        /// retry: it waits for the board to advertise again (protocol.md,
+        /// BoardStatus `state`). Cleared when it connects again.
+        public var turnedOff = false
+
+        /// Records reach this phone with acked delivery on the current connection.
+        public var hasAckedDelivery: Bool { hello?.recordsAck == true && connection.isConnected }
 
         public var recordCount: Int { counters.records }
         public var missedNotifications: Int { counters.missedNotifications }
@@ -43,6 +61,11 @@ public final class BoardManager {
     public let reconnectPolicy: ReconnectPolicy
     /// How long a dropped board keeps its channels before the others take them over.
     public let resplitGrace: Duration
+    /// Sent in Hello as `location_window_s` (see `defaultLocationWindowSeconds`).
+    public let locationWindowSeconds: UInt32
+    /// After Stop, how long boards with acked delivery may send nothing new
+    /// before the survey stops waiting for the records they stored.
+    public let drainStallLimit: Duration
     public private(set) var discovered: [DiscoveredBoard] = []
     public internal(set) var boards: [BoardID: BoardState] = [:]
     /// The running survey's capture settings, nil when no survey runs.
@@ -50,6 +73,8 @@ public final class BoardManager {
     public internal(set) var roles: [BoardID: BoardRolePreference] = [:]
     /// Phone Bluetooth state as the transport last reported it.
     public private(set) var bluetoothState: BLEPowerState = .unknown
+    /// A stopped survey waiting for boards to send what they stored; nil otherwise.
+    public internal(set) var drain: SurveyDrain?
 
     nonisolated let router = BoardRecordRouter()
     nonisolated let eventOut = Broadcaster<BoardManagerEvent>()
@@ -71,18 +96,23 @@ public final class BoardManager {
     @ObservationIgnored var resplitTask: Task<Void, Never>?
     @ObservationIgnored var rebalancing = false
     @ObservationIgnored var rebalanceQueue: [CheckedContinuation<Void, Never>] = []
+    /// Boards the running drain waits for.
+    @ObservationIgnored var drainBoards: Set<BoardID> = []
     /// Event pumps, ended in deinit (the transport's streams outlive the manager).
     private nonisolated let listeners = Mutex<[Task<Void, Never>]>([])
     @ObservationIgnored private var nextRequestID: UInt32 = 1
 
     public init(
         transport: any BoardTransport, appVersion: String? = nil, reconnectPolicy: ReconnectPolicy = .standard,
-        resplitGrace: Duration = .seconds(10)
+        resplitGrace: Duration = .seconds(10), locationWindowSeconds: UInt32 = defaultLocationWindowSeconds,
+        drainStallLimit: Duration = .seconds(15)
     ) {
         self.transport = transport
         self.appVersion = appVersion ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         self.reconnectPolicy = reconnectPolicy
         self.resplitGrace = resplitGrace
+        self.locationWindowSeconds = locationWindowSeconds
+        self.drainStallLimit = drainStallLimit
         let discoveries = transport.discoveries()
         let events = transport.events()
         let discoveryPump = Task { [weak self] in
@@ -97,6 +127,10 @@ public final class BoardManager {
                 case .records(let id, let received): router.route(id, received)
                 case .rawFrames(let id, let frames): router.route(id, frames)
                 case .otaAck: break  // OtaChunkSender listens to the transport directly.
+                case .recordStream(let id, let update):
+                    // Counted here, in order with the records, before the main actor sees it.
+                    router.apply(update, from: id)
+                    await self?.handle(event)
                 default: await self?.handle(event)
                 }
             }
@@ -193,6 +227,7 @@ public final class BoardManager {
             throw error
         }
         await rebalance(force: [id])
+        await stopIfNoSurvey(id)
         endBusy(id)
         return id
     }
@@ -318,11 +353,22 @@ public final class BoardManager {
             // A provisional ID's late events belong to the board's stable entry.
             handleConnection(stableAliases[id] ?? id, state)
         case .status(let id, let status):
+            let previous = boards[id]?.status
             boards[id, default: BoardState()].status = status
-            let (counters, drops) = router.apply(status, from: id)
+            boards[id]?.turnedOff = status.state == .off
+            let (counters, drops) = router.apply(status, from: id, ackedDelivery: boards[id]?.hasAckedDelivery == true)
             boards[id]?.counters = counters
             eventOut.send(.status(id, status))
             if !drops.isEmpty { eventOut.send(.drops(id, drops)) }
+            if status.stopReason != previous?.stopReason, status.stopReason != .none {
+                Self.log.notice("board \(id.description, privacy: .public) stopped surveying: \(String(describing: status.stopReason), privacy: .public)")
+            }
+        case .recordStream(let id, let update):
+            boards[id]?.recordStream = update
+            boards[id]?.counters = router.counters(id)
+            if update.lostRecords > 0 || update.restarted {
+                eventOut.send(.recordsLost(id, records: update.lostRecords, boardRestarted: update.restarted))
+            }
         case .bluetooth(let state):
             bluetoothState = state
         case .records, .rawFrames, .otaAck:

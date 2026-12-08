@@ -216,4 +216,70 @@ import Testing
         let ack = try decode("ota_ack", as: NSBOtaAck.self)
         #expect(ack.nextOffset == 65536 && ack.status == .ok)
     }
+
+    // MARK: - Protocol 1.1, acked delivery (protocol.md section 8, worked example)
+
+    private static let stream: UInt32 = 0x5EED_1234
+
+    @Test func controlRequestHelloAcked() throws {
+        let request = try decode("control_request_hello_acked", as: NSBControlRequest.self)
+        #expect(request.requestID == 1)
+        guard case .hello(let hello) = request.command else {
+            Issue.record("expected hello")
+            return
+        }
+        #expect(hello.protocolMajor == 1 && hello.protocolMinor == 1 && hello.appVersion == "1.1.0")
+        #expect(hello.recordsAck && hello.streamID == Self.stream)
+        #expect(hello.resumeFromRseq == 1001 && hello.locationWindowS == 7200)
+        // protocol.md section 14.
+        #expect(try fixture("control_request_hello_acked") == Data([
+            0x08, 0x01, 0x12, 0x18, 0x08, 0x01, 0x10, 0x01, 0x1A, 0x05, 0x31, 0x2E, 0x31, 0x2E, 0x30, 0x20, 0x01,
+            0x35, 0x34, 0x12, 0xED, 0x5E, 0x38, 0xE9, 0x07, 0x40, 0xA0, 0x38,
+        ]))
+    }
+
+    @Test func controlResponseHelloAcked() throws {
+        let response = try decode("control_response_hello_acked", as: NSBControlResponse.self)
+        #expect(response.requestID == 1 && response.result == .ok)
+        guard case .hello(let hello) = response.payload else {
+            Issue.record("expected hello result")
+            return
+        }
+        #expect(hello.protocolMajor == 1 && hello.protocolMinor == 1 && hello.compatible && hello.firmwareVersion == "0.2.0")
+        #expect(hello.recordsAck && hello.streamID == Self.stream && hello.resumeRseq == 1001)
+        #expect(hello.firstAvailableRseq == 950 && hello.nextRseq == 1400 && hello.orphanMaxS == 14400)
+    }
+
+    @Test func controlRequestAckRecords() throws {
+        let request = try decode("control_request_ack_records", as: NSBControlRequest.self)
+        #expect(request.requestID == 0)
+        #expect(request.command == .ackRecords(.with { $0.streamID = Self.stream; $0.throughRseq = 1012 }))
+        #expect(try fixture("control_request_ack_records") == Data([0x6A, 0x08, 0x0D, 0x34, 0x12, 0xED, 0x5E, 0x10, 0xF4, 0x07]))
+    }
+
+    @Test func boardStatusAcked() throws {
+        let status = try decode("board_status_acked", as: NSBBoardStatus.self)
+        #expect(status.state == .surveying && status.stopReason == .none)
+        #expect(status.streamID == Self.stream && status.firstAvailableRseq == 1013 && status.nextRseq == 1420)
+        #expect(status.backlogBytes == 30720 && status.connIntervalUs == 15000)
+        #expect(status.droppedRecords == 5 && status.droppedUnnumberedRecords == 2)
+        let full = try decode("board_status_storage_full", as: NSBBoardStatus.self)
+        #expect(full.state == .idle && full.stopReason == .storageFull && full.currentChannel == 0)
+        #expect(full.streamID == Self.stream && full.nextRseq == 1420)
+    }
+
+    @Test func recordBatchesWithRseq() throws {
+        let backlog = try decode("record_batch_backlog", as: NSBRecordBatch.self)
+        #expect(backlog.timeSynced && backlog.firstRseq == 1001 && backlog.backlog)
+        #expect(backlog.records.map(\.kind).map { kind -> String in
+            switch kind {
+            case .ap: "ap"
+            case .ble: "ble"
+            default: "other"
+            }
+        } == ["ap", "ble"])
+        let live = try decode("record_batch_live", as: NSBRecordBatch.self)
+        #expect(live.timeSynced && live.firstRseq == 1400 && !live.backlog && live.records.count == 1)
+        if case .gps = live.records.first?.kind {} else { Issue.record("expected gps") }
+    }
 }

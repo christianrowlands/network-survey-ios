@@ -10,6 +10,9 @@ public enum SurveyBoardEvent: Sendable, Equatable {
     case gapEnded(BoardID, at: Date, resumed: Bool)
     /// Records the board threw away (ring buffer full), new since the last report.
     case boardDrops(BoardID, records: Int, at: Date)
+    /// Acked delivery (protocol 1.1): records the board overwrote before they
+    /// arrived (exact), or a board restart that lost an unknown number.
+    case recordsLost(BoardID, records: Int, boardRestarted: Bool, at: Date)
     case status(BoardID, NSBBoardStatus, receivedAt: Date)
 }
 
@@ -25,7 +28,12 @@ public protocol SurveyBoardSource: Sendable {
     /// Splits channels across the ready boards and starts them. The board
     /// layer re-plans by itself when boards join, rejoin or drop.
     func startSurvey(_ plan: SurveyPlan) async throws
-    func stopSurvey() async
+    /// Stops the boards. With `drain`, boards with acked delivery then send
+    /// what they stored before Stop and this returns once it has arrived, the
+    /// user skipped it, or it stalled; records keep coming from `records()`
+    /// until then. With no time limit of its own, so do not wrap it in one: a
+    /// survey closed early would lose records the boards were told to free.
+    func stopSurvey(drain: Bool) async
 }
 
 /// Drives the boards through `BoardManager`.
@@ -62,6 +70,8 @@ public struct BoardManagerSource: SurveyBoardSource {
                         continuation.yield(.boardDrops(id, records: drops.records, at: Date()))
                     case .status(let id, let status):
                         continuation.yield(.status(id, status, receivedAt: Date()))
+                    case .recordsLost(let id, let records, let restarted):
+                        continuation.yield(.recordsLost(id, records: records, boardRestarted: restarted, at: Date()))
                     default:
                         break
                     }
@@ -82,7 +92,7 @@ public struct BoardManagerSource: SurveyBoardSource {
         try await manager.startSurvey(capture)
     }
 
-    public func stopSurvey() async {
-        await manager.stopSurvey()
+    public func stopSurvey(drain: Bool) async {
+        await manager.stopSurvey(drain: drain)
     }
 }

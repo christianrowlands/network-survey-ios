@@ -305,7 +305,7 @@ public actor SurveySessionController {
         session = nil
         stopRequested = false
         if isNew { try? await env.store.deleteSession(row.id) }
-        await env.boards.stopSurvey()
+        await env.boards.stopSurvey(drain: false)
     }
 
     // MARK: - Stop
@@ -336,7 +336,16 @@ public actor SurveySessionController {
         setState(.stopping)
         boardStartTask?.cancel()
         boardStartTask = nil
-        await withTimeout(env.sinkTimeout) { [boards = env.boards] in await boards.stopSurvey() }
+        if reason == .user {
+            // Late records from boards with acked delivery still go into this
+            // survey. Bounded by the board layer (a stall, or the user's Skip),
+            // not by a timeout: records acknowledged after the survey closed
+            // would be lost.
+            await env.boards.stopSurvey(drain: true)
+        } else {
+            // Nearly out of storage: what the boards still hold stays on them.
+            await withTimeout(env.sinkTimeout) { [boards = env.boards] in await boards.stopSurvey(drain: false) }
+        }
         try? await Task.sleep(for: env.stopGrace)
         let running = tasks
         cancelTasks()

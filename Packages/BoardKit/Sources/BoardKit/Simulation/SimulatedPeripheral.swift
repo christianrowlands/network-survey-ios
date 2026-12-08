@@ -29,6 +29,8 @@ struct SimulatedPeripheral {
     var sequences: [BoardCharacteristic: UInt16] = [:]
     var ring: [NSBRecordBatch] = []
     var ringRecords = 0
+    /// Protocol 1.1 acked delivery, when this board supports it (nil: a 1.0 board).
+    var stream: SimulatedRecordStream?
 
     // Fault injection.
     var connectFailures = 0
@@ -73,6 +75,19 @@ struct SimulatedPeripheral {
         )
     }
 
+    /// Soft-off: one Status with state OFF, then the link goes and the board
+    /// stops advertising until it is turned on.
+    mutating func turnOff() -> [BLECentralEvent] {
+        var status = engine.turnOff()
+        stream?.patch(&status)
+        let event = notify(.status, [Self.encode(status)])
+        inRange = false
+        guard connected else { return [] }
+        dropLink()
+        let lost = BLEError(domain: BLEError.cbErrorDomain, code: 7, message: "The specified device has disconnected from us.")
+        return (event.map { [$0] } ?? []) + [.disconnected(id, lost)]
+    }
+
     mutating func dropLink() {
         connected = false
         encrypted = false
@@ -80,6 +95,7 @@ struct SimulatedPeripheral {
         pendingControl = []
         outstandingControl = 0
         engine.linkDropped()
+        stream?.linkDropped()
     }
 
     /// The board's rule for encrypted characteristics, plus what iOS does.
@@ -110,7 +126,7 @@ struct SimulatedPeripheral {
         subscribed.insert(characteristic)
         sequences[characteristic] = 0
         var events: [BLECentralEvent] = [.notifyStateChanged(id, characteristic, enabled: true, nil)]
-        if characteristic == .records {
+        if characteristic == .records, stream == nil {
             let buffered = ring
             ring = []
             ringRecords = 0
@@ -137,6 +153,11 @@ struct SimulatedPeripheral {
                 $0.result = .invalidArgument
                 $0.message = "could not decode request"
             }
+        } else if let request = try? NSBControlRequest(serializedBytes: data), case .ackRecords(let ack)? = request.command {
+            // Never answered (protocol.md section 8).
+            outstandingControl -= 1
+            stream?.ack(ack)
+            return (events, false)
         } else if let request = try? NSBControlRequest(serializedBytes: data) {
             response = handle(request)
             if case .forgetBonds? = request.command {
@@ -200,6 +221,13 @@ struct SimulatedPeripheral {
             }
         case .otaAbort:
             ota = nil
+        case .hello(let hello):
+            response = engine.handle(request)
+            if var stream, case .hello(var result)? = response.payload {
+                stream.hello(hello, result: &result)
+                response.payload = .hello(result)
+                self.stream = stream
+            }
         default:
             response = engine.handle(request)
         }
@@ -237,8 +265,11 @@ struct SimulatedPeripheral {
         }
         for output in engine.advance(byMs: ms) {
             switch output {
-            case .status(let status):
+            case .status(var status):
+                stream?.patch(&status)
                 if let event = notify(.status, [Self.encode(status)]) { events.append(event) }
+            case .records(let batch) where stream != nil:
+                stream?.store(batch)
             case .records(let batch):
                 if connected, subscribed.contains(.records) {
                     if let event = notify(.records, [Self.encode(batch)]) { events.append(event) }
@@ -249,6 +280,11 @@ struct SimulatedPeripheral {
                 // Raw frames are not buffered while disconnected, as on the board.
                 events += frames.compactMap { notify(.raw, [Self.encode($0)]) }
             }
+        }
+        if connected, subscribed.contains(.records), var stream {
+            let batches = stream.nextBatches(maxMessageSize: BoardFraming.maxMessageSize(maxPayload: Int(profile.mtu) - 3))
+            self.stream = stream
+            events += batches.compactMap { notify(.records, [Self.encode($0)]) }
         }
         return events
     }

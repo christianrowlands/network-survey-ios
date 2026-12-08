@@ -1,6 +1,7 @@
 import BoardKit
 import BoardProtocol
 import Foundation
+import Synchronization
 import GRDB
 import Testing
 @testable import SurveyCore
@@ -29,7 +30,7 @@ struct SessionTests {
 
     func makeRig(
         boards: Int = 2, connect: Bool = true, sinkDelay: Duration = .zero, stuck: Bool = false,
-        freeBytes: Int64? = nil, demo: Bool = false
+        freeBytes: Int64? = nil, demo: Bool = false, source: ((BoardManagerSource) -> any SurveyBoardSource)? = nil
     ) async throws -> Rig {
         let start = Date()
         let transport = SimulatedBoardTransport(boardCount: boards, seed: 5, timeSource: .manual, startDate: start)
@@ -42,8 +43,9 @@ struct SessionTests {
         let settings = SettingsStore.inMemory()
         settings[Settings.surveyBLE] = true
         let sink = RecordingSink(startDelay: sinkDelay, stuck: stuck)
+        let boardSource = BoardManagerSource(manager: manager)
         let env = SessionEnvironment(
-            boards: BoardManagerSource(manager: manager), location: location, store: store, settings: settings,
+            boards: source?(boardSource) ?? boardSource, location: location, store: store, settings: settings,
             identity: DeviceIdentity(installID: Fixtures.installID, deviceName: "TestPhone"),
             app: Fixtures.app, filesRoot: FileManager.default.temporaryDirectory, battery: FixedBattery(level: 0.8),
             makeSinks: { _ in [sink] },
@@ -242,6 +244,28 @@ struct SessionTests {
         await rig.transport.shutdown()
     }
 
+    @Test("A user Stop waits for the boards' drain past the sink timeout; an automatic stop does not drain")
+    func stopDrains() async throws {
+        let log = StopLog()
+        let rig = try await makeRig(boards: 1, source: { DrainingSource(inner: $0, drainTime: .seconds(1), log: log) })
+        try await rig.controller.start()
+        await rig.walk(seconds: 2)
+        await rig.controller.stop()
+        let calls = log.calls.withLock { $0 }
+        #expect(calls.map(\.drain) == [true])
+        // The session closed only after the drain, though it took longer than sinkTimeout.
+        let stoppedAt = try #require(try await rig.store.read { try StoreQueries.sessions($0).first?.stoppedAt })
+        #expect(stoppedAt >= calls[0].at)
+        await rig.transport.shutdown()
+
+        let lowLog = StopLog()
+        let low = try await makeRig(boards: 1, freeBytes: 1_000, source: { DrainingSource(inner: $0, drainTime: .seconds(1), log: lowLog) })
+        try await low.controller.start()
+        #expect(await waitUntil { await low.controller.snapshot.state == .idle })
+        #expect(lowLog.calls.withLock { $0.map(\.drain) } == [false])
+        await low.transport.shutdown()
+    }
+
     @Test("Low disk space stops the survey")
     func lowDisk() async throws {
         let rig = try await makeRig(boards: 1, freeBytes: 1_000)
@@ -301,5 +325,29 @@ struct SessionTests {
         #expect(slow.uniqueCounts.accessPoints > 0)
         #expect(await waitUntil { model.state == .idle })
         await rig.transport.shutdown()
+    }
+}
+
+/// How the session stopped the boards.
+final class StopLog: Sendable {
+    let calls = Mutex<[(drain: Bool, at: Date)]>([])
+}
+
+/// The real board source, with a drain that takes `drainTime` after Stop.
+struct DrainingSource: SurveyBoardSource {
+    let inner: BoardManagerSource
+    let drainTime: Duration
+    let log: StopLog
+
+    func readyBoards() async -> [BoardID] { await inner.readyBoards() }
+    func records() -> AsyncStream<BoardRecordEnvelope> { inner.records() }
+    func rawFrames() -> AsyncStream<BoardRawFrameEnvelope> { inner.rawFrames() }
+    func events() -> AsyncStream<SurveyBoardEvent> { inner.events() }
+    func startSurvey(_ plan: SurveyPlan) async throws { try await inner.startSurvey(plan) }
+
+    func stopSurvey(drain: Bool) async {
+        await inner.stopSurvey(drain: drain)
+        if drain { try? await Task.sleep(for: drainTime) }
+        log.calls.withLock { $0.append((drain, Date())) }
     }
 }

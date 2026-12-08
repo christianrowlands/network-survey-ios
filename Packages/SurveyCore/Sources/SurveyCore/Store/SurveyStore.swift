@@ -136,7 +136,9 @@ public final class SurveyStore: Sendable {
     }
 
     /// Records lost without a disconnect: notifications lost on the link
-    /// (`notificationsLost`) or records the board dropped (`boardDropped`).
+    /// (`notificationsLost`), records the board dropped (`boardDropped`), or,
+    /// with acked delivery, records the board overwrote before they arrived
+    /// (`recordsLost`, exact) and board restarts (`boardRestarted`, count unknown).
     public func recordLoss(sessionID: String, boardID: String, count: Int, reason: String, at date: Date) async throws {
         try await writer.write { db in
             var gap = GapEventRow(

@@ -176,11 +176,21 @@ Survey tab is open and the app is in front, the screen stays on.
 
 If a Scout goes out of range, its chip shows **Reconnecting** and the app
 reconnects when it comes back. The Scout keeps surveying and buffering in the
-meantime, and the survey keeps the same Mission ID.
+meantime, and the survey keeps the same Mission ID. With current Scout
+firmware the Scout keeps each record until the app confirms it, so nothing is
+lost to the dropout itself: once it is back it sends what it stored, and the
+Scout's details show **Catching up** until it is done. Those records get the
+phone's location from when they were made, for gaps of up to about 2 hours.
 
-Tap **Stop**, then **Stop survey** to end it. If the app was closed while a
-survey ran (for example the phone restarted), the Survey screen offers to
-**Resume** it or **End it** the next time you open the app.
+Tap **Stop**, then **Stop survey** to end it. If a Scout is still catching up,
+the survey shows **Finishing** with how much is left to send and saves those
+records before it ends. **Skip** ends it right away and discards what the
+Scout has not sent. If the Scout stops sending for about 15 seconds, the
+survey ends without them and the Scout keeps them for your next survey. A
+Scout that is out of range when you stop also keeps what it stored and hands
+it to the next survey. If the app was closed while a survey ran (for example
+the phone restarted), the Survey screen offers to **Resume** it or **End it**
+the next time you open the app.
 
 The app stops a survey by itself when the iPhone runs low on storage, and says
 so on the Survey screen.

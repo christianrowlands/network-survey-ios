@@ -233,6 +233,14 @@ struct SimulatedBoardEngine: Sendable {
         framesThisSecond &+= UInt32(frames)
     }
 
+    /// The board turns itself off: capture stops, and the last Status says OFF.
+    mutating func turnOff() -> NSBBoardStatus {
+        running = false
+        var status = status()
+        status.state = .off
+        return status
+    }
+
     private mutating func status() -> NSBBoardStatus {
         var status = NSBBoardStatus()
         status.boardTimeMs = boardTime(atUptime: uptimeMs)

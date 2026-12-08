@@ -24,7 +24,14 @@ public struct PipelineCounters: Sendable, Equatable {
     /// Raw frames dropped because storage or destinations fell behind.
     public var rawFramesShed = 0
     public var perBoard: [String: Int] = [:]
+    /// Records notifications lost on the link (frame sequence gaps), from
+    /// boards without acked delivery. Each may have held several records.
     public var lostNotifications = 0
+    /// Records lost on boards with acked delivery (protocol 1.1): the board
+    /// overwrote them before they arrived. Exact.
+    public var lostRecords = 0
+    /// Boards with acked delivery that restarted and lost an unknown number of records.
+    public var boardRestarts = 0
     public var lastRecordAt: Date?
     public var storeErrors = 0
 

@@ -50,6 +50,21 @@ public protocol BoardTransport: AnyObject, Sendable {
     /// removed (both sides keep the bond, so adding it back needs no pairing);
     /// otherwise it is forgotten entirely.
     func forgetKnownBoard(_ board: BoardID, keepBond: Bool) async
+
+    /// Protocol 1.1: where this phone stands in the board's record stream, for
+    /// the resume point in Hello. nil when nothing is known, or when the
+    /// transport does not support acked delivery.
+    func recordStreamPosition(for board: BoardID) async -> RecordStreamPosition?
+    /// Protocol 1.1: whether a survey consumes records. Records with acked
+    /// delivery are only passed on and acknowledged while one does; otherwise
+    /// they stay on the board (protocol.md section 8, "No survey, no acks").
+    /// Turning it on returns the boards that withheld records meanwhile on
+    /// their current connection: send them Hello again to get those records.
+    func setRecordsConsumed(_ consumed: Bool) async -> [BoardID]
+    /// Protocol 1.1 Skip: discards what the board still holds and has not
+    /// sent (through its `next_rseq - 1`) and acknowledges it right away.
+    /// Returns how many records that discards.
+    func discardUnsentRecords(for board: BoardID) async -> Int
 }
 
 /// Control response timeouts from the protocol: 5 s, and 30 s for OtaEnd.
@@ -64,6 +79,11 @@ public enum ControlTimeout {
 }
 
 extension BoardTransport {
+    /// Transports without acked delivery have no position to resume from.
+    public func recordStreamPosition(for board: BoardID) async -> RecordStreamPosition? { nil }
+    public func setRecordsConsumed(_ consumed: Bool) async -> [BoardID] { [] }
+    public func discardUnsentRecords(for board: BoardID) async -> Int { 0 }
+
     /// Connects with a 15 second limit, for user-initiated connects.
     public func connect(_ board: BoardID) async throws(BoardTransportError) {
         try await connect(board, timeout: .seconds(15))
@@ -215,6 +235,10 @@ public enum BoardEvent: Sendable {
     case status(BoardID, NSBBoardStatus)
     case rawFrames(BoardID, ReceivedRawFrames)
     case otaAck(BoardID, NSBOtaAck)
+    /// Acked delivery (protocol 1.1): the record stream moved on, records were
+    /// found lost, or the board restarted. Sent in order with the Records and
+    /// Status events that caused it.
+    case recordStream(BoardID, RecordStreamUpdate)
     /// Bluetooth on the phone changed state (BLE transports only).
     case bluetooth(BLEPowerState)
 }
@@ -224,16 +248,28 @@ public struct ReceivedRecordBatch: Sendable {
     /// Sequence number of the notification that carried the batch.
     public var sequence: UInt16
     /// Notifications lost on the Records characteristic just before this one.
+    /// Always 0 with acked delivery, where losses are counted exactly
+    /// (`BoardEvent.recordStream`).
     public var missedNotifications: Int
+    /// With acked delivery, `batch.records` holds only the records that had not
+    /// arrived before; `batch.firstRseq` and `batch.backlog` are as the board
+    /// sent them (backlog records were stored before this connection's Hello,
+    /// so they are older than live ones).
     public var batch: NSBRecordBatch
     public var receivedAt: Date
+    /// Records removed from `batch` because they had arrived before.
+    public var duplicateRecords: Int
 
-    public init(sequence: UInt16, missedNotifications: Int, batch: NSBRecordBatch, receivedAt: Date) {
+    public init(sequence: UInt16, missedNotifications: Int, batch: NSBRecordBatch, receivedAt: Date, duplicateRecords: Int = 0) {
         self.sequence = sequence
         self.missedNotifications = missedNotifications
         self.batch = batch
         self.receivedAt = receivedAt
+        self.duplicateRecords = duplicateRecords
     }
+
+    /// Catch-up records: stored on the board before this connection's Hello.
+    public var isBacklog: Bool { batch.backlog }
 }
 
 /// The raw frames of one Raw notification.

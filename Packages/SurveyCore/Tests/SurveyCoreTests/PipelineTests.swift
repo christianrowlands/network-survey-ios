@@ -96,6 +96,33 @@ struct PipelineTests {
         #expect(sink.outputs.first?.context.location?.latitude == 12)
     }
 
+    @Test("Backlog records up to two hours old still get the fix from when they were observed")
+    func backlogRecords() async throws {
+        let (pipeline, _, sink) = try await makePipeline()
+        // 7200 fixes at 1 Hz: the location window a 1.1 board is told in Hello.
+        for second in 0..<LocationHistory.defaultCapacity {
+            await pipeline.ingestPhoneLocation(Fixtures.phoneFix(latitude: Double(second) / 100, time: t0 + TimeInterval(second)))
+        }
+        // A catch-up batch after a long dropout: observed 2 hours before it arrived.
+        var batch = Fixtures.batch([Fixtures.ap("02:00:5E:00:00:01", time: t0 + 5)], receivedAt: t0 + 7_199)
+        batch.batch.firstRseq = 1001
+        batch.batch.backlog = true
+        await pipeline.ingest(batch, from: boardA)
+        await pipeline.flush()
+        let output = try #require(sink.outputs.first)
+        #expect(output.context.deviceTime == t0 + 5)
+        #expect(output.context.location?.latitude == 0.05)
+    }
+
+    @Test("Exact losses and restarts from acked delivery are counted apart from lost notifications")
+    func lostRecords() async throws {
+        let (pipeline, _, _) = try await makePipeline()
+        await pipeline.noteLostRecords(99, boardRestarted: false)
+        await pipeline.noteLostRecords(0, boardRestarted: true)
+        let counters = await pipeline.counters
+        #expect(counters.lostRecords == 99 && counters.boardRestarts == 1 && counters.lostNotifications == 0)
+    }
+
     @Test("Privacy zones and the ignore list drop records, track points and raw frames")
     func privacy() async throws {
         let zoneCenter = GeoPoint(latitude: 10, longitude: -77.03)

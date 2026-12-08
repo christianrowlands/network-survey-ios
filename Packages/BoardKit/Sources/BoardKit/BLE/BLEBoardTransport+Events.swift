@@ -37,6 +37,11 @@ extension BLEBoardTransport {
                 handleNotification(value, from: characteristic, of: id)
             }
         case .wroteValue(let id, let characteristic, let error):
+            // An AckRecords write holds the Control characteristic, so this is its confirmation.
+            if characteristic == .control, waiters[.controlWrite(id)] != nil {
+                resolve(.controlWrite(id), error.map { .failure(linkError($0, on: id)) } ?? .success(.none))
+                return
+            }
             guard characteristic == .control, let error else { return }
             let mapped = linkError(error, on: id)
             let failure: BoardTransportError = switch mapped {
@@ -126,11 +131,13 @@ extension BLEBoardTransport {
         do {
             switch characteristic {
             case .records:
-                let batches = try links[id]?.decoder.decodeRecords(value, receivedAt: Date()) ?? []
+                let batches = try links[id]?.decoder.decodeRecords(value, receivedAt: Date(), consumed: consumingRecords) ?? []
                 batches.forEach { eventBroadcaster.send(.records(board, $0)) }
+                publishStreamUpdate(id)
             case .status:
                 let statuses = try links[id]?.decoder.decodeStatus(value) ?? []
                 statuses.forEach { eventBroadcaster.send(.status(board, $0)) }
+                publishStreamUpdate(id)
             case .raw:
                 if let frames = try links[id]?.decoder.decodeRaw(value, receivedAt: Date()) {
                     eventBroadcaster.send(.rawFrames(board, frames))
@@ -158,6 +165,7 @@ extension BLEBoardTransport {
             return
         }
         links[id]?.pendingRequestID = nil
+        noteHelloResult(response, from: id)
         resolve(.control(id), .success(.response(response)))
     }
 

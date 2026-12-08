@@ -160,7 +160,7 @@ final class AppModel {
         let demo = SimulatedBoardTransport(boardCount: options.demoBoards, seed: options.demoSeed)
         demoTransport = demo
         transport = CombinedBoardTransport(demo: demo, demoEnabled: demoEnabled)
-        let manager = BoardManager(transport: transport)
+        let manager = BoardManager(transport: transport, locationWindowSeconds: RecordPipeline.locationWindowSeconds)
         boardManager = manager
         let demoIDs = transport.demoIDs
 

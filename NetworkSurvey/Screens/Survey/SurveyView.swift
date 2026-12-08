@@ -134,6 +134,21 @@ struct SurveyView: View {
     private var actionBar: some View {
         ActionBar {
             if isRecording {
+                if model.survey.state == .stopping, let drain = model.boardManager.drain {
+                    // Scouts still sending what they stored (for example after a dropout).
+                    HStack(spacing: Theme.Spacing.s) {
+                        ProgressView()
+                        Text(Self.drainMessage(drain))
+                            .font(Theme.Fonts.body)
+                            .foregroundStyle(Theme.Colors.ink2)
+                            .accessibilityIdentifier("survey.drain")
+                        Spacer()
+                        Button("Skip") { model.boardManager.skipDrain() }
+                            .disabled(drain.skipping)
+                            .accessibilityHint("Stops now and discards what the Scout has not sent yet")
+                            .accessibilityIdentifier("survey.skipDrain")
+                    }
+                }
                 Button {
                     confirmingStop = true
                 } label: {
@@ -177,6 +192,11 @@ struct SurveyView: View {
                 .accessibilityIdentifier("survey.start")
             }
         }
+    }
+
+    static func drainMessage(_ drain: SurveyDrain) -> String {
+        guard drain.bytesLeft > 0 else { return "Finishing: receiving the last records" }
+        return "Finishing: \(Int64(drain.bytesLeft).formatted(.byteCount(style: .file))) left to send"
     }
 
     private var startBlock: StartBlock? {

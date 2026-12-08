@@ -16,7 +16,7 @@ private let clientMac = Data([0x0A, 0x11, 0x22, 0x33, 0x44, 0x55])
 @Suite struct MessageRoundTripTests {
     @Test func protocolVersionConstants() {
         #expect(NSBProtocolVersion.major.rawValue == 1)
-        #expect(NSBProtocolVersion.minor.rawValue == 0)
+        #expect(NSBProtocolVersion.minor.rawValue == 1)
     }
 
     @Test func boardInfo() throws {
@@ -168,7 +168,7 @@ private let clientMac = Data([0x0A, 0x11, 0x22, 0x33, 0x44, 0x55])
 @Suite struct MessageHelperTests {
     @Test func helloUsesPackageVersion() {
         let hello = NSBHello.current(appVersion: "1.2.3")
-        #expect(hello.protocolMajor == 1 && hello.protocolMinor == 0)
+        #expect(hello.protocolMajor == 1 && hello.protocolMinor == 1)
         #expect(hello.appVersion == "1.2.3")
     }
 

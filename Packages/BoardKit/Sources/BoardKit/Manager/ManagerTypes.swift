@@ -67,19 +67,55 @@ public struct BoardCounters: Equatable, Sendable {
     public var records = 0
     public var batches = 0
     public var recordsByKind: [BoardRecordKind: Int] = [:]
-    /// Records notifications lost on the link (sequence gaps).
+    /// Records notifications lost on the link (sequence gaps). Without acked
+    /// delivery only: each one may have held several records.
     public var missedNotifications = 0
     public var rawFrames = 0
     public var missedRawNotifications = 0
     /// Drops the board reported in `BoardStatus` since this phone first saw it
     /// (ring full or record too large; raw rate limit; receive queue full).
+    /// With acked delivery, records only while they had no rseq yet
+    /// (`dropped_unnumbered_records`); the rest are in `lostRecords`.
     public var droppedRecords = 0
     public var droppedRawFrames = 0
     public var droppedRxFrames = 0
     /// Link interruptions while the board was wanted.
     public var linkGaps = 0
+    /// Acked delivery (protocol 1.1): records the board's ring overwrote
+    /// before they arrived, counted exactly from `first_available_rseq`.
+    public var lostRecords = 0
+    /// Acked delivery: records that arrived twice and were dropped.
+    public var duplicateRecords = 0
+    /// Acked delivery: times the board restarted with records this phone had
+    /// not received. How many records that cost is unknown.
+    public var streamRestarts = 0
+    /// Acked delivery: records the user chose not to wait for after Stop
+    /// (Skip). Discarded on purpose, so not part of `recordsLost`.
+    public var discardedRecords = 0
 
     public init() {}
+
+    /// Every loss the phone knows about: drops the board reported, Records
+    /// notifications lost on the link (1.0), and records lost with acked delivery.
+    public var recordsLost: Int { droppedRecords + missedNotifications + lostRecords }
+}
+
+/// After Stop, boards with acked delivery still send what they stored (a
+/// backlog after a dropout can be large); the survey waits for it. See
+/// `BoardManager.stopSurvey(drain:)`.
+public struct SurveyDrain: Equatable, Sendable {
+    /// Boards still sending.
+    public var boards: Int
+    /// Bytes those boards still hold to send (`BoardStatus.backlog_bytes`).
+    public var bytesLeft: Int
+    /// The user asked to stop waiting (`BoardManager.skipDrain()`).
+    public var skipping = false
+
+    public init(boards: Int, bytesLeft: Int, skipping: Bool = false) {
+        self.boards = boards
+        self.bytesLeft = bytesLeft
+        self.skipping = skipping
+    }
 }
 
 /// Board-side drops found in one status update.
@@ -193,6 +229,9 @@ public enum BoardManagerEvent: Sendable, Equatable {
     case reconnectAttemptFailed(BoardID, attempt: Int, error: String)
     case status(BoardID, NSBBoardStatus)
     case drops(BoardID, BoardDrops)
+    /// Acked delivery: records the board overwrote before they arrived
+    /// (exact), or a board restart that lost an unknown number (`boardRestarted`).
+    case recordsLost(BoardID, records: Int, boardRestarted: Bool)
     case assignmentsChanged([BoardID: BoardAssignment])
 }
 

@@ -60,7 +60,7 @@ public nonisolated enum NSBProtocolVersion: SwiftProtobuf.Enum, Swift.CaseIterab
   public typealias RawValue = Int
   case unspecified // = 0
   case major // = 1
-  public static let minor = unspecified
+  public static let minor = major
   case UNRECOGNIZED(Int)
 
   public init() {
@@ -587,6 +587,9 @@ public nonisolated enum NSBBoardModel: SwiftProtobuf.Enum, Swift.CaseIterable {
   case esp32C6Generic // = 4
   case esp32S3Generic // = 5
   case esp32C3Generic // = 6
+
+  /// ESP32-C5 board with a screen and a fuel gauge.
+  case lilygoTDisplayC5 // = 7
   case UNRECOGNIZED(Int)
 
   public init() {
@@ -602,6 +605,7 @@ public nonisolated enum NSBBoardModel: SwiftProtobuf.Enum, Swift.CaseIterable {
     case 4: self = .esp32C6Generic
     case 5: self = .esp32S3Generic
     case 6: self = .esp32C3Generic
+    case 7: self = .lilygoTDisplayC5
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -615,6 +619,7 @@ public nonisolated enum NSBBoardModel: SwiftProtobuf.Enum, Swift.CaseIterable {
     case .esp32C6Generic: return 4
     case .esp32S3Generic: return 5
     case .esp32C3Generic: return 6
+    case .lilygoTDisplayC5: return 7
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -628,6 +633,7 @@ public nonisolated enum NSBBoardModel: SwiftProtobuf.Enum, Swift.CaseIterable {
     .esp32C6Generic,
     .esp32S3Generic,
     .esp32C3Generic,
+    .lilygoTDisplayC5,
   ]
 
 }
@@ -689,6 +695,12 @@ public nonisolated enum NSBBoardState: SwiftProtobuf.Enum, Swift.CaseIterable {
   case surveying // = 2
   case ota // = 3
   case error // = 4
+
+  /// Sent once just before the board turns itself off (soft-off, from the power
+  /// button, no phone or an empty battery). The disconnect that follows is
+  /// expected: the app shows the Scout as turned off and skips orphan handling.
+  /// Older apps see an unknown value and then a disconnect, which is harmless.
+  case off // = 5
   case UNRECOGNIZED(Int)
 
   public init() {
@@ -702,6 +714,7 @@ public nonisolated enum NSBBoardState: SwiftProtobuf.Enum, Swift.CaseIterable {
     case 2: self = .surveying
     case 3: self = .ota
     case 4: self = .error
+    case 5: self = .off
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -713,6 +726,7 @@ public nonisolated enum NSBBoardState: SwiftProtobuf.Enum, Swift.CaseIterable {
     case .surveying: return 2
     case .ota: return 3
     case .error: return 4
+    case .off: return 5
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -724,6 +738,7 @@ public nonisolated enum NSBBoardState: SwiftProtobuf.Enum, Swift.CaseIterable {
     .surveying,
     .ota,
     .error,
+    .off,
   ]
 
 }
@@ -834,6 +849,75 @@ public nonisolated enum NSBResultCode: SwiftProtobuf.Enum, Swift.CaseIterable {
     .incompatible,
     .otaVerifyFailed,
     .busy,
+  ]
+
+}
+
+/// Why the board's last survey ended (BoardStatus.stop_reason). Protocol 1.1.
+public nonisolated enum NSBStopReason: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+
+  /// Surveying, or no survey has ended since boot.
+  case none // = 0
+
+  /// The phone sent Stop.
+  case stop // = 1
+
+  /// A firmware update began.
+  case ota // = 2
+
+  /// No phone for 5 minutes (the last phone gave no location window).
+  case orphanTimeout // = 3
+
+  /// No phone, and the oldest unacknowledged record reached the phone's location window.
+  case locationWindow // = 4
+
+  /// No phone, and the next record would have overwritten an unacknowledged one.
+  case storageFull // = 5
+
+  /// No phone for the board's hard limit (HelloResult.orphan_max_s).
+  case orphanLimit // = 6
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .none
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .none
+    case 1: self = .stop
+    case 2: self = .ota
+    case 3: self = .orphanTimeout
+    case 4: self = .locationWindow
+    case 5: self = .storageFull
+    case 6: self = .orphanLimit
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .none: return 0
+    case .stop: return 1
+    case .ota: return 2
+    case .orphanTimeout: return 3
+    case .locationWindow: return 4
+    case .storageFull: return 5
+    case .orphanLimit: return 6
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [NSBStopReason] = [
+    .none,
+    .stop,
+    .ota,
+    .orphanTimeout,
+    .locationWindow,
+    .storageFull,
+    .orphanLimit,
   ]
 
 }
@@ -1033,6 +1117,15 @@ public nonisolated struct NSBControlRequest: Sendable {
     set {command = .ping(newValue)}
   }
 
+  /// Protocol 1.1. Never answered (docs/protocol.md section 8).
+  public var ackRecords: NSBAckRecords {
+    get {
+      if case .ackRecords(let v)? = command {return v}
+      return NSBAckRecords()
+    }
+    set {command = .ackRecords(newValue)}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Command: Equatable, Sendable {
@@ -1047,6 +1140,8 @@ public nonisolated struct NSBControlRequest: Sendable {
     case otaEnd(NSBOtaEnd)
     case otaAbort(NSBOtaAbort)
     case ping(NSBPing)
+    /// Protocol 1.1. Never answered (docs/protocol.md section 8).
+    case ackRecords(NSBAckRecords)
 
   }
 
@@ -1126,6 +1221,18 @@ public nonisolated struct NSBHello: Sendable {
 
   public var appVersion: String = String()
 
+  /// Protocol 1.1, acked and resumable Records (docs/protocol.md section 8).
+  public var recordsAck: Bool = false
+
+  /// Record stream the phone last received from this board, 0 if none.
+  public var streamID: UInt32 = 0
+
+  /// First rseq the phone still needs from that stream. 0: everything stored.
+  public var resumeFromRseq: UInt32 = 0
+
+  /// Age of the oldest record the phone can still place. 0: unknown.
+  public var locationWindowS: UInt32 = 0
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1146,6 +1253,24 @@ public nonisolated struct NSBHelloResult: Sendable {
 
   /// First Hello since a firmware update: the new image is confirmed.
   public var otaImageConfirmed: Bool = false
+
+  /// Protocol 1.1. Fields 7 to 12 are set only when records_ack is true.
+  public var recordsAck: Bool = false
+
+  /// The board's current record stream.
+  public var streamID: UInt32 = 0
+
+  /// First rseq the board will send as backlog on this connection.
+  public var resumeRseq: UInt32 = 0
+
+  /// Oldest stored record. Lower rseqs of this stream are gone.
+  public var firstAvailableRseq: UInt32 = 0
+
+  /// rseq the next record will get.
+  public var nextRseq: UInt32 = 0
+
+  /// Longest the board surveys with no phone, whatever else allows.
+  public var orphanMaxS: UInt32 = 0
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -1335,6 +1460,23 @@ public nonisolated struct NSBPing: Sendable {
   public init() {}
 }
 
+/// Protocol 1.1. The phone has received, or knows to be lost, every record of
+/// stream_id with an rseq up to and including through_rseq. The board frees
+/// them. Sent about once a second; the board never answers it.
+public nonisolated struct NSBAckRecords: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var streamID: UInt32 = 0
+
+  public var throughRseq: UInt32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 public nonisolated struct NSBPingResult: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -1464,6 +1606,51 @@ public nonisolated struct NSBBoardStatus: @unchecked Sendable {
     set {_uniqueStorage()._mtu = newValue}
   }
 
+  /// Protocol 1.1.
+  public var streamID: UInt32 {
+    get {_storage._streamID}
+    set {_uniqueStorage()._streamID = newValue}
+  }
+
+  /// Oldest stored record. Lower rseqs of this stream are gone.
+  public var firstAvailableRseq: UInt32 {
+    get {_storage._firstAvailableRseq}
+    set {_uniqueStorage()._firstAvailableRseq = newValue}
+  }
+
+  /// rseq the next record will get.
+  public var nextRseq: UInt32 {
+    get {_storage._nextRseq}
+    set {_uniqueStorage()._nextRseq = newValue}
+  }
+
+  /// Encoded bytes of stored records not yet sent on this connection.
+  public var backlogBytes: UInt32 {
+    get {_storage._backlogBytes}
+    set {_uniqueStorage()._backlogBytes = newValue}
+  }
+
+  /// Connection interval of this connection in microseconds. 0: unknown.
+  public var connIntervalUs: UInt32 {
+    get {_storage._connIntervalUs}
+    set {_uniqueStorage()._connIntervalUs = newValue}
+  }
+
+  /// Why the last survey ended. NONE while surveying.
+  public var stopReason: NSBStopReason {
+    get {_storage._stopReason}
+    set {_uniqueStorage()._stopReason = newValue}
+  }
+
+  /// Records dropped before they got an rseq, since boot: they could not be
+  /// encoded or trimmed, or they would have overwritten unacknowledged records
+  /// during an orphan stop. A subset of dropped_records. With acked delivery the
+  /// phone adds its growth to the losses it counts from rseq gaps.
+  public var droppedUnnumberedRecords: UInt32 {
+    get {_storage._droppedUnnumberedRecords}
+    set {_uniqueStorage()._droppedUnnumberedRecords = newValue}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1480,6 +1667,13 @@ public nonisolated struct NSBRecordBatch: Sendable {
   public var timeSynced: Bool = false
 
   public var records: [NSBRecord] = []
+
+  /// Protocol 1.1, only on connections with acked Records. The records have
+  /// consecutive rseqs starting at first_rseq (never 0).
+  public var firstRseq: UInt32 = 0
+
+  /// Stored before this connection's Hello (catch-up), not live.
+  public var backlog: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -1565,7 +1759,7 @@ public nonisolated struct NSBApObservation: @unchecked Sendable {
     set {_uniqueStorage()._channel = newValue}
   }
 
-  /// Centre frequency of the primary channel.
+  /// Center frequency of the primary channel.
   public var frequencyMhz: UInt32 {
     get {_storage._frequencyMhz}
     set {_uniqueStorage()._frequencyMhz = newValue}
@@ -2040,7 +2234,7 @@ public nonisolated struct NSBOtaAck: Sendable {
 fileprivate nonisolated let _protobuf_package = "ns.board.v1"
 
 nonisolated extension NSBProtocolVersion: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{a}\0PROTOCOL_VERSION_UNSPECIFIED\0\u{1}PROTOCOL_VERSION_MINOR\0\u{1}PROTOCOL_VERSION_MAJOR\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0PROTOCOL_VERSION_UNSPECIFIED\0\u{9}PROTOCOL_VERSION_MAJOR\0\u{1}PROTOCOL_VERSION_MINOR\0")
 }
 
 nonisolated extension NSBRole: SwiftProtobuf._ProtoNameProviding {
@@ -2080,7 +2274,7 @@ nonisolated extension NSBFramePhy: SwiftProtobuf._ProtoNameProviding {
 }
 
 nonisolated extension NSBBoardModel: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0BOARD_MODEL_UNSPECIFIED\0\u{1}BOARD_MODEL_OTHER\0\u{1}BOARD_MODEL_ESP32_C5_DEVKITC_1\0\u{1}BOARD_MODEL_XIAO_ESP32_C5\0\u{1}BOARD_MODEL_ESP32_C6_GENERIC\0\u{1}BOARD_MODEL_ESP32_S3_GENERIC\0\u{1}BOARD_MODEL_ESP32_C3_GENERIC\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0BOARD_MODEL_UNSPECIFIED\0\u{1}BOARD_MODEL_OTHER\0\u{1}BOARD_MODEL_ESP32_C5_DEVKITC_1\0\u{1}BOARD_MODEL_XIAO_ESP32_C5\0\u{1}BOARD_MODEL_ESP32_C6_GENERIC\0\u{1}BOARD_MODEL_ESP32_S3_GENERIC\0\u{1}BOARD_MODEL_ESP32_C3_GENERIC\0\u{1}BOARD_MODEL_LILYGO_T_DISPLAY_C5\0")
 }
 
 nonisolated extension NSBChip: SwiftProtobuf._ProtoNameProviding {
@@ -2088,7 +2282,7 @@ nonisolated extension NSBChip: SwiftProtobuf._ProtoNameProviding {
 }
 
 nonisolated extension NSBBoardState: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0BOARD_STATE_UNSPECIFIED\0\u{1}BOARD_STATE_IDLE\0\u{1}BOARD_STATE_SURVEYING\0\u{1}BOARD_STATE_OTA\0\u{1}BOARD_STATE_ERROR\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0BOARD_STATE_UNSPECIFIED\0\u{1}BOARD_STATE_IDLE\0\u{1}BOARD_STATE_SURVEYING\0\u{1}BOARD_STATE_OTA\0\u{1}BOARD_STATE_ERROR\0\u{1}BOARD_STATE_OFF\0")
 }
 
 nonisolated extension NSBGpsState: SwiftProtobuf._ProtoNameProviding {
@@ -2099,13 +2293,17 @@ nonisolated extension NSBResultCode: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0RESULT_CODE_UNSPECIFIED\0\u{1}RESULT_CODE_OK\0\u{1}RESULT_CODE_ERROR\0\u{1}RESULT_CODE_INVALID_ARGUMENT\0\u{1}RESULT_CODE_INVALID_STATE\0\u{1}RESULT_CODE_UNSUPPORTED\0\u{1}RESULT_CODE_INCOMPATIBLE\0\u{1}RESULT_CODE_OTA_VERIFY_FAILED\0\u{1}RESULT_CODE_BUSY\0")
 }
 
+nonisolated extension NSBStopReason: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0STOP_REASON_NONE\0\u{1}STOP_REASON_STOP\0\u{1}STOP_REASON_OTA\0\u{1}STOP_REASON_ORPHAN_TIMEOUT\0\u{1}STOP_REASON_LOCATION_WINDOW\0\u{1}STOP_REASON_STORAGE_FULL\0\u{1}STOP_REASON_ORPHAN_LIMIT\0")
+}
+
 nonisolated extension NSBOtaAckStatus: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0OTA_ACK_STATUS_UNSPECIFIED\0\u{1}OTA_ACK_STATUS_OK\0\u{1}OTA_ACK_STATUS_OUT_OF_ORDER\0\u{1}OTA_ACK_STATUS_WRITE_FAILED\0\u{1}OTA_ACK_STATUS_NOT_ACTIVE\0\u{1}OTA_ACK_STATUS_OVERFLOW\0")
 }
 
 nonisolated extension NSBBoardInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".BoardInfo"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}protocol_major\0\u{3}protocol_minor\0\u{3}firmware_version\0\u{3}board_model\0\u{1}chip\0\u{1}bands\0\u{3}gps_present\0\u{3}short_id\0\u{3}preferred_mtu\0\u{3}bt_address\0\u{3}model_name\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}protocol_major\0\u{3}protocol_minor\0\u{3}firmware_version\0\u{3}board_model\0\u{1}chip\0\u{1}bands\0\u{3}gps_present\0\u{3}short_id\0\u{3}preferred_mtu\0\u{3}bt_address\0\u{3}model_name\0\u{c}\u{c}\u{1}")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2185,7 +2383,7 @@ nonisolated extension NSBBoardInfo: SwiftProtobuf.Message, SwiftProtobuf._Messag
 
 nonisolated extension NSBControlRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ControlRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}hello\0\u{3}set_time\0\u{1}configure\0\u{1}start\0\u{1}stop\0\u{3}enter_pairing_mode\0\u{3}forget_bonds\0\u{3}ota_begin\0\u{3}ota_end\0\u{3}ota_abort\0\u{1}ping\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{1}hello\0\u{3}set_time\0\u{1}configure\0\u{1}start\0\u{1}stop\0\u{3}enter_pairing_mode\0\u{3}forget_bonds\0\u{3}ota_begin\0\u{3}ota_end\0\u{3}ota_abort\0\u{1}ping\0\u{3}ack_records\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2337,6 +2535,19 @@ nonisolated extension NSBControlRequest: SwiftProtobuf.Message, SwiftProtobuf._M
           self.command = .ping(v)
         }
       }()
+      case 13: try {
+        var v: NSBAckRecords?
+        var hadOneofValue = false
+        if let current = self.command {
+          hadOneofValue = true
+          if case .ackRecords(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.command = .ackRecords(v)
+        }
+      }()
       default: break
       }
     }
@@ -2394,6 +2605,10 @@ nonisolated extension NSBControlRequest: SwiftProtobuf.Message, SwiftProtobuf._M
     case .ping?: try {
       guard case .ping(let v)? = self.command else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 12)
+    }()
+    case .ackRecords?: try {
+      guard case .ackRecords(let v)? = self.command else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 13)
     }()
     case nil: break
     }
@@ -2526,7 +2741,7 @@ nonisolated extension NSBControlResponse: SwiftProtobuf.Message, SwiftProtobuf._
 
 nonisolated extension NSBHello: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Hello"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}protocol_major\0\u{3}protocol_minor\0\u{3}app_version\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}protocol_major\0\u{3}protocol_minor\0\u{3}app_version\0\u{3}records_ack\0\u{4}\u{2}stream_id\0\u{3}resume_from_rseq\0\u{3}location_window_s\0\u{c}\u{5}\u{1}")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2537,6 +2752,10 @@ nonisolated extension NSBHello: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
       case 1: try { try decoder.decodeSingularUInt32Field(value: &self.protocolMajor) }()
       case 2: try { try decoder.decodeSingularUInt32Field(value: &self.protocolMinor) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self.appVersion) }()
+      case 4: try { try decoder.decodeSingularBoolField(value: &self.recordsAck) }()
+      case 6: try { try decoder.decodeSingularFixed32Field(value: &self.streamID) }()
+      case 7: try { try decoder.decodeSingularUInt32Field(value: &self.resumeFromRseq) }()
+      case 8: try { try decoder.decodeSingularUInt32Field(value: &self.locationWindowS) }()
       default: break
       }
     }
@@ -2552,6 +2771,18 @@ nonisolated extension NSBHello: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
     if !self.appVersion.isEmpty {
       try visitor.visitSingularStringField(value: self.appVersion, fieldNumber: 3)
     }
+    if self.recordsAck != false {
+      try visitor.visitSingularBoolField(value: self.recordsAck, fieldNumber: 4)
+    }
+    if self.streamID != 0 {
+      try visitor.visitSingularFixed32Field(value: self.streamID, fieldNumber: 6)
+    }
+    if self.resumeFromRseq != 0 {
+      try visitor.visitSingularUInt32Field(value: self.resumeFromRseq, fieldNumber: 7)
+    }
+    if self.locationWindowS != 0 {
+      try visitor.visitSingularUInt32Field(value: self.locationWindowS, fieldNumber: 8)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -2559,6 +2790,10 @@ nonisolated extension NSBHello: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
     if lhs.protocolMajor != rhs.protocolMajor {return false}
     if lhs.protocolMinor != rhs.protocolMinor {return false}
     if lhs.appVersion != rhs.appVersion {return false}
+    if lhs.recordsAck != rhs.recordsAck {return false}
+    if lhs.streamID != rhs.streamID {return false}
+    if lhs.resumeFromRseq != rhs.resumeFromRseq {return false}
+    if lhs.locationWindowS != rhs.locationWindowS {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -2566,7 +2801,7 @@ nonisolated extension NSBHello: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
 
 nonisolated extension NSBHelloResult: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".HelloResult"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}protocol_major\0\u{3}protocol_minor\0\u{1}compatible\0\u{3}firmware_version\0\u{3}ota_image_confirmed\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}protocol_major\0\u{3}protocol_minor\0\u{1}compatible\0\u{3}firmware_version\0\u{3}ota_image_confirmed\0\u{3}records_ack\0\u{4}\u{2}stream_id\0\u{3}resume_rseq\0\u{3}first_available_rseq\0\u{3}next_rseq\0\u{3}orphan_max_s\0\u{c}\u{7}\u{1}")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2579,6 +2814,12 @@ nonisolated extension NSBHelloResult: SwiftProtobuf.Message, SwiftProtobuf._Mess
       case 3: try { try decoder.decodeSingularBoolField(value: &self.compatible) }()
       case 4: try { try decoder.decodeSingularStringField(value: &self.firmwareVersion) }()
       case 5: try { try decoder.decodeSingularBoolField(value: &self.otaImageConfirmed) }()
+      case 6: try { try decoder.decodeSingularBoolField(value: &self.recordsAck) }()
+      case 8: try { try decoder.decodeSingularFixed32Field(value: &self.streamID) }()
+      case 9: try { try decoder.decodeSingularUInt32Field(value: &self.resumeRseq) }()
+      case 10: try { try decoder.decodeSingularUInt32Field(value: &self.firstAvailableRseq) }()
+      case 11: try { try decoder.decodeSingularUInt32Field(value: &self.nextRseq) }()
+      case 12: try { try decoder.decodeSingularUInt32Field(value: &self.orphanMaxS) }()
       default: break
       }
     }
@@ -2600,6 +2841,24 @@ nonisolated extension NSBHelloResult: SwiftProtobuf.Message, SwiftProtobuf._Mess
     if self.otaImageConfirmed != false {
       try visitor.visitSingularBoolField(value: self.otaImageConfirmed, fieldNumber: 5)
     }
+    if self.recordsAck != false {
+      try visitor.visitSingularBoolField(value: self.recordsAck, fieldNumber: 6)
+    }
+    if self.streamID != 0 {
+      try visitor.visitSingularFixed32Field(value: self.streamID, fieldNumber: 8)
+    }
+    if self.resumeRseq != 0 {
+      try visitor.visitSingularUInt32Field(value: self.resumeRseq, fieldNumber: 9)
+    }
+    if self.firstAvailableRseq != 0 {
+      try visitor.visitSingularUInt32Field(value: self.firstAvailableRseq, fieldNumber: 10)
+    }
+    if self.nextRseq != 0 {
+      try visitor.visitSingularUInt32Field(value: self.nextRseq, fieldNumber: 11)
+    }
+    if self.orphanMaxS != 0 {
+      try visitor.visitSingularUInt32Field(value: self.orphanMaxS, fieldNumber: 12)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -2609,6 +2868,12 @@ nonisolated extension NSBHelloResult: SwiftProtobuf.Message, SwiftProtobuf._Mess
     if lhs.compatible != rhs.compatible {return false}
     if lhs.firmwareVersion != rhs.firmwareVersion {return false}
     if lhs.otaImageConfirmed != rhs.otaImageConfirmed {return false}
+    if lhs.recordsAck != rhs.recordsAck {return false}
+    if lhs.streamID != rhs.streamID {return false}
+    if lhs.resumeRseq != rhs.resumeRseq {return false}
+    if lhs.firstAvailableRseq != rhs.firstAvailableRseq {return false}
+    if lhs.nextRseq != rhs.nextRseq {return false}
+    if lhs.orphanMaxS != rhs.orphanMaxS {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -2988,6 +3253,41 @@ nonisolated extension NSBPing: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
   }
 }
 
+nonisolated extension NSBAckRecords: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".AckRecords"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}stream_id\0\u{3}through_rseq\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularFixed32Field(value: &self.streamID) }()
+      case 2: try { try decoder.decodeSingularUInt32Field(value: &self.throughRseq) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.streamID != 0 {
+      try visitor.visitSingularFixed32Field(value: self.streamID, fieldNumber: 1)
+    }
+    if self.throughRseq != 0 {
+      try visitor.visitSingularUInt32Field(value: self.throughRseq, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: NSBAckRecords, rhs: NSBAckRecords) -> Bool {
+    if lhs.streamID != rhs.streamID {return false}
+    if lhs.throughRseq != rhs.throughRseq {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
 nonisolated extension NSBPingResult: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".PingResult"
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}nonce\0\u{3}board_time_ms\0\u{3}time_synced\0")
@@ -3030,7 +3330,7 @@ nonisolated extension NSBPingResult: SwiftProtobuf.Message, SwiftProtobuf._Messa
 
 nonisolated extension NSBBoardStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".BoardStatus"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}board_time_ms\0\u{3}time_synced\0\u{1}state\0\u{1}role\0\u{3}current_channel\0\u{3}records_per_sec\0\u{3}ring_fill_percent\0\u{3}dropped_records\0\u{3}dropped_raw_frames\0\u{3}dropped_rx_frames\0\u{3}rx_frames_per_sec\0\u{3}uptime_ms\0\u{3}free_heap_bytes\0\u{3}min_free_heap_bytes\0\u{3}gps_state\0\u{3}battery_mv\0\u{3}pairing_mode\0\u{3}bond_count\0\u{1}mtu\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}board_time_ms\0\u{3}time_synced\0\u{1}state\0\u{1}role\0\u{3}current_channel\0\u{3}records_per_sec\0\u{3}ring_fill_percent\0\u{3}dropped_records\0\u{3}dropped_raw_frames\0\u{3}dropped_rx_frames\0\u{3}rx_frames_per_sec\0\u{3}uptime_ms\0\u{3}free_heap_bytes\0\u{3}min_free_heap_bytes\0\u{3}gps_state\0\u{3}battery_mv\0\u{3}pairing_mode\0\u{3}bond_count\0\u{1}mtu\0\u{3}stream_id\0\u{3}first_available_rseq\0\u{3}next_rseq\0\u{3}backlog_bytes\0\u{3}conn_interval_us\0\u{3}stop_reason\0\u{3}dropped_unnumbered_records\0")
 
   fileprivate class _StorageClass {
     var _boardTimeMs: UInt64 = 0
@@ -3052,6 +3352,13 @@ nonisolated extension NSBBoardStatus: SwiftProtobuf.Message, SwiftProtobuf._Mess
     var _pairingMode: Bool = false
     var _bondCount: UInt32 = 0
     var _mtu: UInt32 = 0
+    var _streamID: UInt32 = 0
+    var _firstAvailableRseq: UInt32 = 0
+    var _nextRseq: UInt32 = 0
+    var _backlogBytes: UInt32 = 0
+    var _connIntervalUs: UInt32 = 0
+    var _stopReason: NSBStopReason = .none
+    var _droppedUnnumberedRecords: UInt32 = 0
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -3081,6 +3388,13 @@ nonisolated extension NSBBoardStatus: SwiftProtobuf.Message, SwiftProtobuf._Mess
       _pairingMode = source._pairingMode
       _bondCount = source._bondCount
       _mtu = source._mtu
+      _streamID = source._streamID
+      _firstAvailableRseq = source._firstAvailableRseq
+      _nextRseq = source._nextRseq
+      _backlogBytes = source._backlogBytes
+      _connIntervalUs = source._connIntervalUs
+      _stopReason = source._stopReason
+      _droppedUnnumberedRecords = source._droppedUnnumberedRecords
     }
   }
 
@@ -3118,6 +3432,13 @@ nonisolated extension NSBBoardStatus: SwiftProtobuf.Message, SwiftProtobuf._Mess
         case 17: try { try decoder.decodeSingularBoolField(value: &_storage._pairingMode) }()
         case 18: try { try decoder.decodeSingularUInt32Field(value: &_storage._bondCount) }()
         case 19: try { try decoder.decodeSingularUInt32Field(value: &_storage._mtu) }()
+        case 20: try { try decoder.decodeSingularFixed32Field(value: &_storage._streamID) }()
+        case 21: try { try decoder.decodeSingularUInt32Field(value: &_storage._firstAvailableRseq) }()
+        case 22: try { try decoder.decodeSingularUInt32Field(value: &_storage._nextRseq) }()
+        case 23: try { try decoder.decodeSingularUInt32Field(value: &_storage._backlogBytes) }()
+        case 24: try { try decoder.decodeSingularUInt32Field(value: &_storage._connIntervalUs) }()
+        case 25: try { try decoder.decodeSingularEnumField(value: &_storage._stopReason) }()
+        case 26: try { try decoder.decodeSingularUInt32Field(value: &_storage._droppedUnnumberedRecords) }()
         default: break
         }
       }
@@ -3187,6 +3508,27 @@ nonisolated extension NSBBoardStatus: SwiftProtobuf.Message, SwiftProtobuf._Mess
       if _storage._mtu != 0 {
         try visitor.visitSingularUInt32Field(value: _storage._mtu, fieldNumber: 19)
       }
+      if _storage._streamID != 0 {
+        try visitor.visitSingularFixed32Field(value: _storage._streamID, fieldNumber: 20)
+      }
+      if _storage._firstAvailableRseq != 0 {
+        try visitor.visitSingularUInt32Field(value: _storage._firstAvailableRseq, fieldNumber: 21)
+      }
+      if _storage._nextRseq != 0 {
+        try visitor.visitSingularUInt32Field(value: _storage._nextRseq, fieldNumber: 22)
+      }
+      if _storage._backlogBytes != 0 {
+        try visitor.visitSingularUInt32Field(value: _storage._backlogBytes, fieldNumber: 23)
+      }
+      if _storage._connIntervalUs != 0 {
+        try visitor.visitSingularUInt32Field(value: _storage._connIntervalUs, fieldNumber: 24)
+      }
+      if _storage._stopReason != .none {
+        try visitor.visitSingularEnumField(value: _storage._stopReason, fieldNumber: 25)
+      }
+      if _storage._droppedUnnumberedRecords != 0 {
+        try visitor.visitSingularUInt32Field(value: _storage._droppedUnnumberedRecords, fieldNumber: 26)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -3215,6 +3557,13 @@ nonisolated extension NSBBoardStatus: SwiftProtobuf.Message, SwiftProtobuf._Mess
         if _storage._pairingMode != rhs_storage._pairingMode {return false}
         if _storage._bondCount != rhs_storage._bondCount {return false}
         if _storage._mtu != rhs_storage._mtu {return false}
+        if _storage._streamID != rhs_storage._streamID {return false}
+        if _storage._firstAvailableRseq != rhs_storage._firstAvailableRseq {return false}
+        if _storage._nextRseq != rhs_storage._nextRseq {return false}
+        if _storage._backlogBytes != rhs_storage._backlogBytes {return false}
+        if _storage._connIntervalUs != rhs_storage._connIntervalUs {return false}
+        if _storage._stopReason != rhs_storage._stopReason {return false}
+        if _storage._droppedUnnumberedRecords != rhs_storage._droppedUnnumberedRecords {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -3226,7 +3575,7 @@ nonisolated extension NSBBoardStatus: SwiftProtobuf.Message, SwiftProtobuf._Mess
 
 nonisolated extension NSBRecordBatch: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".RecordBatch"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}time_synced\0\u{1}records\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}time_synced\0\u{1}records\0\u{3}first_rseq\0\u{1}backlog\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -3236,6 +3585,8 @@ nonisolated extension NSBRecordBatch: SwiftProtobuf.Message, SwiftProtobuf._Mess
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularBoolField(value: &self.timeSynced) }()
       case 2: try { try decoder.decodeRepeatedMessageField(value: &self.records) }()
+      case 3: try { try decoder.decodeSingularUInt32Field(value: &self.firstRseq) }()
+      case 4: try { try decoder.decodeSingularBoolField(value: &self.backlog) }()
       default: break
       }
     }
@@ -3248,12 +3599,20 @@ nonisolated extension NSBRecordBatch: SwiftProtobuf.Message, SwiftProtobuf._Mess
     if !self.records.isEmpty {
       try visitor.visitRepeatedMessageField(value: self.records, fieldNumber: 2)
     }
+    if self.firstRseq != 0 {
+      try visitor.visitSingularUInt32Field(value: self.firstRseq, fieldNumber: 3)
+    }
+    if self.backlog != false {
+      try visitor.visitSingularBoolField(value: self.backlog, fieldNumber: 4)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: NSBRecordBatch, rhs: NSBRecordBatch) -> Bool {
     if lhs.timeSynced != rhs.timeSynced {return false}
     if lhs.records != rhs.records {return false}
+    if lhs.firstRseq != rhs.firstRseq {return false}
+    if lhs.backlog != rhs.backlog {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

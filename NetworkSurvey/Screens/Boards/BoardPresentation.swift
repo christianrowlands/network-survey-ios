@@ -85,6 +85,7 @@ enum BoardText {
         case .esp32C6Generic: "ESP32-C6"
         case .esp32S3Generic: "ESP32-S3"
         case .esp32C3Generic: "ESP32-C3"
+        case .lilygoTDisplayC5: "LILYGO T-Display C5"
         default: "Unknown model"
         }
     }
@@ -128,6 +129,9 @@ enum BoardText {
             case .configureFailed: return "Could not start"
             }
         }
+        // The board said it was turning itself off (BOARD_STATE_OFF) before the link went.
+        // The app waits for it to advertise again (turned on) instead of retrying.
+        if !state.connection.isConnected, state.turnedOff { return "Turned off" }
         if let reconnect = state.reconnect {
             return reconnect.attempt > 1 ? "Reconnecting (try \(reconnect.attempt))" : "Reconnecting"
         }

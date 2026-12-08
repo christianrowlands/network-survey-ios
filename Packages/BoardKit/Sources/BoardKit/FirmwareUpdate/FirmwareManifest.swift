@@ -80,6 +80,7 @@ extension NSBBoardModel {
         case .esp32C6Generic: "ESP32_C6_GENERIC"
         case .esp32S3Generic: "ESP32_S3_GENERIC"
         case .esp32C3Generic: "ESP32_C3_GENERIC"
+        case .lilygoTDisplayC5: "LILYGO_T_DISPLAY_C5"
         case .unspecified, .other, .UNRECOGNIZED: nil
         }
     }

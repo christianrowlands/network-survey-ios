@@ -28,6 +28,9 @@ public actor RecordPipeline {
     private let now: @Sendable () -> Date
     /// How old a fix may be and still place a record for the zone check.
     static let zoneFallbackAge: TimeInterval = 300
+    /// How far back records can still be placed with the location history:
+    /// the `location_window_s` to give boards in Hello (pass it to `BoardManager`).
+    public static let locationWindowSeconds = UInt32(LocationHistory.guaranteedSpanSeconds)
 
     private var clock = BoardClock()
     private var phoneFixes = LocationHistory()
@@ -117,6 +120,12 @@ public actor RecordPipeline {
 
     public func ingestStatus(_ status: NSBBoardStatus, from board: BoardID, receivedAt: Date) {
         clock.noteStatus(status, from: board, receivedAt: receivedAt)
+    }
+
+    /// Exact losses (and restarts) from a board with acked delivery.
+    public func noteLostRecords(_ count: Int, boardRestarted: Bool) {
+        counters.lostRecords += count
+        if boardRestarted { counters.boardRestarts += 1 }
     }
 
     /// A dropped board may reboot; its old uptime offset no longer applies.
