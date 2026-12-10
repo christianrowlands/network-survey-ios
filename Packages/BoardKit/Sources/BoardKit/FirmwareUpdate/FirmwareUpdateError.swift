@@ -64,7 +64,7 @@ public enum FirmwareUpdateError: Error, Equatable, Sendable {
         case .notAnAppImage:
             "This file is not an ESP32 app image. Choose the app .bin, not the merged flash image."
         case .fileChoice:
-            "Choose one app image (.bin), and optionally its .sig file."
+            "Choose one app image (.bin), and optionally its .sig and .mldsa87.sig files."
         case .wrongChip(let board, let image):
             "This firmware is built for \(image), but this Scout is a \(board)."
         case .surveyRunning:

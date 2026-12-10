@@ -40,11 +40,15 @@ repository's security policy.
 - **Board link.** The app talks to boards only over an encrypted, bonded
   Bluetooth LE link, and reconnects on its own only to boards it has paired
   with.
-- **Firmware updates.** Official board firmware is signed with Ed25519. The
-  app verifies the release manifest and every image against the public keys
-  built into it before sending an image to a board, and refuses a release
-  below the `min_version` of releases it has already verified. Installing an
-  unsigned file needs an explicit confirmation.
+- **Firmware updates.** Official board firmware is signed twice, with
+  Ed25519 and with ML-DSA-87 (FIPS 204), a post-quantum algorithm, using the
+  two keys of one key pair. Before sending an image to a board, the app checks
+  the release manifest against the key pairs built into it: on iOS 26 and
+  later both signatures must verify under the same pair, below iOS 26 (which
+  has no ML-DSA-87) the Ed25519 signature alone. It then checks the image
+  against the SHA-256 the manifest lists and against its Ed25519 signature,
+  and refuses a release below the `min_version` of releases it has already
+  verified. Installing an unsigned file needs an explicit confirmation.
 - **Streams.** MQTT uses TLS by default. gRPC is plain text by default, as in
   the Network Survey Android app; turn on TLS for servers outside a trusted
   network.

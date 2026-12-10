@@ -5,7 +5,7 @@ import Foundation
 /// A release manifest whose signature checked out.
 public struct VerifiedRelease: Sendable, Equatable {
     public let manifest: FirmwareManifest
-    public let signer: FirmwareSigningKey
+    public let signer: FirmwareSigner
     /// A higher release was verified on this phone before: this manifest may be stale.
     public let newerVersionSeen: String?
 }
@@ -15,7 +15,7 @@ public struct FirmwareOffer: Sendable, Equatable {
     public let manifest: FirmwareManifest
     public let image: FirmwareManifest.Image
     public let imageURL: URL
-    public let signer: FirmwareSigningKey
+    public let signer: FirmwareSigner
     public let installedVersion: String
     public let comparison: FirmwareComparison
     public var newerVersionSeen: String?
@@ -54,11 +54,15 @@ public struct FirmwareCatalog: Sendable {
         self.allowsInsecureHTTP = allowsInsecureHTTP
     }
 
-    /// Fetches the manifest and its signature, checks them, and applies the
+    /// Fetches the manifest and its signatures, checks them, and applies the
     /// release history (refuses a release below the highest `min_version` seen).
+    /// The ML-DSA-87 signature is fetched only where it can be checked.
     public func latestManifest() async throws(FirmwareUpdateError) -> VerifiedRelease {
-        guard !trust.keys.isEmpty else { throw .noTrustedKeys }
-        guard isAllowed(manifestURL), let signatureURL = Self.signatureURL(for: manifestURL) else {
+        guard !trust.signers.isEmpty else { throw .noTrustedKeys }
+        guard isAllowed(manifestURL),
+              let signatureURL = Self.signatureURL(for: manifestURL, suffix: FirmwareSigning.Algorithm.ed25519.suffix),
+              let postQuantumURL = Self.signatureURL(for: manifestURL, suffix: FirmwareSigning.Algorithm.mldsa87.suffix)
+        else {
             throw .manifestUnavailable("the release address must use https")
         }
         let body: Data
@@ -69,8 +73,22 @@ public struct FirmwareCatalog: Sendable {
         } catch {
             throw .manifestUnavailable(error.localizedDescription)
         }
+        var postQuantumFile: Data?
+        if trust.requiresPostQuantum {
+            do {
+                postQuantumFile = try await fetcher.data(from: postQuantumURL, maxBytes: FirmwareLimits.maxManifestBytes)
+            } catch FirmwareFetchError.http, FirmwareFetchError.tooLarge {
+                // The host answered but has no usable ML-DSA-87 signature: not a trusted release.
+                throw .manifestSignatureInvalid
+            } catch {
+                throw .manifestUnavailable(error.localizedDescription)
+            }
+        }
         guard let signature = FirmwareTrust.decodeSignature(signatureFile),
-              let signer = trust.signer(of: body, signature: signature)
+              let signer = trust.signer(
+                  of: body, signature: signature, postQuantumSignature: postQuantumFile.flatMap(FirmwareTrust.decodeSignature),
+                  context: .manifest
+              )
         else { throw .manifestSignatureInvalid }
         let manifest = try FirmwareManifest.decode(body)
 
@@ -129,8 +147,10 @@ public struct FirmwareCatalog: Sendable {
         }
         let digest = Data(SHA256.hash(data: data))
         guard digest.hexString == offer.image.sha256.lowercased() else { throw .imageCorrupt("SHA-256 differs") }
+        // Only the Ed25519 signature: the manifest's ML-DSA-87 signature covers
+        // this image's SHA-256, checked above.
         guard let signature = FirmwareTrust.decodeSignature(Data(offer.image.signature.utf8)),
-              let signer = trust.signer(of: data, signature: signature)
+              let signer = trust.ed25519Signer(of: data, signature: signature)
         else { throw .signatureInvalid }
         guard let header = EspAppImage(data) else { throw .notAnAppImage }
         // sign-release.sh checks this too; it binds the manifest version to the image.
@@ -151,10 +171,11 @@ public struct FirmwareCatalog: Sendable {
         return scheme == "https" || (allowsInsecureHTTP && scheme == "http")
     }
 
-    /// The manifest URL with `.sig` added to its path (a query string stays in place).
-    static func signatureURL(for manifest: URL) -> URL? {
+    /// The manifest URL with a signature suffix (`FirmwareSigning.Algorithm.suffix`)
+    /// added to its path (a query string stays in place).
+    static func signatureURL(for manifest: URL, suffix: String) -> URL? {
         guard var components = URLComponents(url: manifest, resolvingAgainstBaseURL: true) else { return nil }
-        components.path += ".sig"
+        components.path += suffix
         return components.url
     }
 }

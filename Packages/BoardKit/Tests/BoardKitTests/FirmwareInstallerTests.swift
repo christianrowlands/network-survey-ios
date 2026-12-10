@@ -46,7 +46,7 @@ struct FirmwareInstallerTests {
     static let size = 20_000
 
     static func package(version: String = "0.2.0", size: Int = size) -> FirmwarePackage {
-        try! FirmwarePackage.file(FirmwareReleaseFixture.image(chipID: 0x17, version: version, size: size), signature: nil, trust: .development)
+        try! FirmwarePackage.file(FirmwareReleaseFixture.image(chipID: 0x17, version: version, size: size), trust: .development)
     }
 
     static var timing: FirmwareInstaller.Timing {
@@ -233,7 +233,7 @@ struct FirmwareInstallerTests {
     @Test func unsignedDIYImageWithoutVersionInstalls() async throws {
         var image = FirmwareReleaseFixture.image(chipID: 0x17, version: "", size: 9_000)
         image[32] = 0  // No app description: no version to expect.
-        let package = try FirmwarePackage.file(image, signature: nil, trust: FirmwareTrust(keys: []))
+        let package = try FirmwarePackage.file(image, trust: FirmwareTrust(signers: []))
         #expect(package.origin == .unsignedFile)
         #expect(package.version == nil)
         let board = MockOtaBoard()
@@ -282,7 +282,7 @@ struct FirmwareInstallerTests {
     @Test func imageWithoutVersionThatRollsBackIsReported() async throws {
         var image = FirmwareReleaseFixture.image(chipID: 0x17, size: 9_000)
         image[32] = 0
-        let package = try FirmwarePackage.file(image, signature: nil, trust: FirmwareTrust(keys: []))
+        let package = try FirmwarePackage.file(image, trust: FirmwareTrust(signers: []))
         let board = MockOtaBoard()
         board.setFaults { $0.rollBack = true }
         await #expect(throws: FirmwareUpdateError.notConfirmed(version: "0.1.0")) { try await install(board, package: package) }

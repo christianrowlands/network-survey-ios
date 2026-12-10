@@ -539,7 +539,7 @@ Scout firmware updates go over Bluetooth from the app.
 
 1. Open **Survey > Scouts**, tap the Scout, then **Update firmware**.
 2. Tap **Check for update**. The app downloads the latest release and checks
-   its signature.
+   its signatures.
 3. If a newer version is available, tap **Install**. Keep the phone next to
    the Scout and the app open until it finishes (usually a minute or two);
    the screen stays on during the update.
@@ -555,8 +555,10 @@ older protocol version than the app. Update it before surveying.
 
 **Install firmware from file** (on the Scout's page) installs a firmware image
 you have on the phone, for example a build of your own or a Scout that has no
-official image. Choose the `.bin` file and, if you have it, its `.sig`. A file
-without a valid signature can still be installed, but the app warns you and
+official image. Choose the `.bin` file and, if you have them, its `.sig` and
+`.mldsa87.sig` files. On iOS 26 and later a signed file needs both; with only
+one of them the app refuses the file. Below iOS 26 the `.sig` is enough. A
+file without signatures can still be installed, but the app warns you and
 asks you to confirm.
 
 ## Troubleshooting

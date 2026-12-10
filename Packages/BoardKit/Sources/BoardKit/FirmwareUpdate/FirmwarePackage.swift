@@ -29,22 +29,51 @@ public struct FirmwarePackage: Sendable, Equatable {
         if case .release = origin { true } else { false }
     }
 
-    /// Checks a local file. A signature that is supplied must be valid; without
-    /// one the package is unsigned and needs the user's explicit consent.
+    /// Checks a local file and up to two signature files (`.sig` and
+    /// `.mldsa87.sig`, told apart by length, not by name). Signatures that are
+    /// supplied must be valid. Where ML-DSA-87 is available a signed file needs
+    /// both, from the same trusted pair, and one alone is refused; below iOS 26
+    /// the Ed25519 signature decides and an ML-DSA-87 one is ignored. Without
+    /// signatures the package is unsigned and needs the user's explicit consent.
     public static func file(
-        _ data: Data, signature: Data?, trust: FirmwareTrust
+        _ data: Data, signatures: [Data] = [], trust: FirmwareTrust
     ) throws(FirmwareUpdateError) -> FirmwarePackage {
         guard data.count <= FirmwareLimits.maxImageBytes else { throw .imageTooLarge }
         guard let header = EspAppImage(data) else { throw .notAnAppImage }
-        var origin = Origin.unsignedFile
-        if let signature {
-            guard let raw = FirmwareTrust.decodeSignature(signature), let signer = trust.signer(of: data, signature: raw)
-            else { throw .signatureInvalid }
-            origin = .signedFile(signer: signer.name, development: signer.isDevelopment)
-        }
         return FirmwarePackage(
-            image: data, sha256: Data(SHA256.hash(data: data)), version: header.version, origin: origin, header: header
+            image: data, sha256: Data(SHA256.hash(data: data)), version: header.version,
+            origin: try fileOrigin(data, signatures: signatures, trust: trust), header: header
         )
+    }
+
+    private static func fileOrigin(
+        _ data: Data, signatures: [Data], trust: FirmwareTrust
+    ) throws(FirmwareUpdateError) -> Origin {
+        var ed25519: Data?
+        var mldsa87: Data?
+        for file in signatures {
+            guard let raw = FirmwareTrust.decodeSignature(file), let algorithm = FirmwareSigning.Algorithm(signatureLength: raw.count)
+            else { throw .signatureInvalid }
+            switch algorithm {
+            case .ed25519:
+                guard ed25519 == nil else { throw .fileChoice }
+                ed25519 = raw
+            case .mldsa87:
+                guard mldsa87 == nil else { throw .fileChoice }
+                mldsa87 = raw
+            }
+        }
+        if !trust.requiresPostQuantum { mldsa87 = nil }
+        switch (ed25519, mldsa87) {
+        case (nil, nil):
+            return .unsignedFile
+        case (nil, .some):
+            throw .signatureInvalid  // An ML-DSA-87 signature alone.
+        case (.some(let signature), _):
+            guard let signer = trust.signer(of: data, signature: signature, postQuantumSignature: mldsa87, context: .image)
+            else { throw .signatureInvalid }
+            return .signedFile(signer: signer.name, development: signer.isDevelopment)
+        }
     }
 
     init(

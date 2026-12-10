@@ -23,8 +23,12 @@ final class FirmwareUpdateModel {
 
     /// The manifest URL can be pointed elsewhere for testing (a local server).
     static let manifestURLDefaultsKey = "NSFirmwareManifestURL"
+    /// The extension of both signature files, `.sig` (Ed25519) and `.mldsa87.sig` (ML-DSA-87).
+    static let signatureExtension = "sig"
+    /// One signature file per algorithm.
+    static let maxSignatureFiles = 2
 
-    /// Debug builds also trust the development key; Release builds only the release keys.
+    /// Debug builds also trust the development key pair; Release builds only the release and backup pairs.
     static var trust: FirmwareTrust {
         #if DEBUG
         .development
@@ -143,18 +147,20 @@ final class FirmwareUpdateModel {
         }
     }
 
-    /// Reads an image the user picked, plus its `.sig` file when one was picked too.
-    func loadFile(urls: [URL]) {
-        let images = urls.filter { $0.pathExtension.lowercased() != "sig" }
-        let signatures = urls.filter { $0.pathExtension.lowercased() == "sig" }
-        guard images.count == 1, signatures.count <= 1, let image = images.first else {
+    /// Reads an image the user picked, plus its signature files when picked
+    /// too: up to two, `.sig` and `.mldsa87.sig` (both have the extension
+    /// "sig"). `FirmwarePackage.file` tells them apart by content.
+    func loadFile(urls: [URL], trust: FirmwareTrust = FirmwareUpdateModel.trust) {
+        let images = urls.filter { $0.pathExtension.lowercased() != Self.signatureExtension }
+        let signatures = urls.filter { $0.pathExtension.lowercased() == Self.signatureExtension }
+        guard images.count == 1, signatures.count <= Self.maxSignatureFiles, let image = images.first else {
             stage = .failed(.fileChoice)
             return
         }
         do {
             let data = try Self.read(image, maxBytes: FirmwareLimits.maxImageBytes)
-            let signature = try signatures.first.map { try Self.read($0, maxBytes: FirmwareLimits.maxManifestBytes) }
-            let package = try FirmwarePackage.file(data, signature: signature, trust: Self.trust)
+            let signatureFiles = try signatures.map { try Self.read($0, maxBytes: FirmwareLimits.maxManifestBytes) }
+            let package = try FirmwarePackage.file(data, signatures: signatureFiles, trust: trust)
             if let info { try package.checkCompatible(with: info) }
             accepted = []
             stage = .ready(package)

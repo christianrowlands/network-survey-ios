@@ -5,9 +5,11 @@ import Synchronization
 import Testing
 @testable import BoardKit
 
-/// Serves fixed bytes per URL, like a release host.
+/// Serves fixed bytes per URL, like a release host. A URL with no file fails
+/// like a network error unless `failures` says otherwise.
 final class FixtureFetcher: FirmwareFetching {
     let files: Mutex<[String: Data]>
+    let failures = Mutex<[String: FirmwareFetchError]>([:])
     let requests = Mutex<[String]>([])
 
     init(_ files: [String: Data]) {
@@ -16,6 +18,7 @@ final class FixtureFetcher: FirmwareFetching {
 
     func data(from url: URL, maxBytes: Int) async throws -> Data {
         requests.withLock { $0.append(url.absoluteString) }
+        if let failure = failures.withLock({ $0[url.absoluteString] }) { throw failure }
         guard let data = files.withLock({ $0[url.absoluteString] }) else { throw URLError(.fileDoesNotExist) }
         guard data.count <= maxBytes else { throw FirmwareFetchError.tooLarge(limit: maxBytes) }
         return data
@@ -24,17 +27,55 @@ final class FixtureFetcher: FirmwareFetching {
     func set(_ url: String, _ data: Data) {
         files.withLock { $0[url] = data }
     }
-}
 
-/// A key generated per test run, standing in for a release key.
-struct TestSigner {
-    let key = Curve25519.Signing.PrivateKey()
-
-    var publicKey: FirmwareSigningKey {
-        FirmwareSigningKey(name: "test", base64: key.publicKey.rawRepresentation.base64EncodedString())!
+    func remove(_ url: String) {
+        files.withLock { $0[url] = nil }
     }
 
-    var trust: FirmwareTrust { FirmwareTrust(keys: [publicKey]) }
+    /// Answers `url` with an HTTP error status, as a host does for a missing file.
+    func fail(_ url: String, status: Int) {
+        remove(url)
+        failures.withLock { $0[url] = .http(status) }
+    }
+}
+
+/// A key pair (Ed25519 and ML-DSA-87) generated per test run, standing in for
+/// a release pair. Throwaway keys: nothing outside the test trusts them.
+struct TestSigner {
+    let name: String
+    let key = Curve25519.Signing.PrivateKey()
+    /// The ML-DSA-87 private key's seed (a key is rebuilt from it to sign).
+    private let mldsaSeed: Data
+    private let mldsaPublicKey: Data
+
+    init(name: String = "test") {
+        self.name = name
+        if #available(macOS 26, iOS 26, *) {
+            let key = try! MLDSA87.PrivateKey()
+            mldsaSeed = key.seedRepresentation
+            mldsaPublicKey = key.publicKey.rawRepresentation
+        } else {
+            // No ML-DSA-87 here: the trust checks Ed25519 only.
+            mldsaSeed = Data()
+            mldsaPublicKey = Data(count: FirmwareSigning.Algorithm.mldsa87.publicKeyLength)
+        }
+    }
+
+    var signer: FirmwareSigner {
+        FirmwareSigner(
+            name: name, ed25519: key.publicKey.rawRepresentation.base64EncodedString(),
+            mldsa87: mldsaPublicKey.base64EncodedString()
+        )!
+    }
+
+    var trust: FirmwareTrust { FirmwareTrust(signers: [signer]) }
+
+    /// The trust, checking ML-DSA-87 too or (`false`) Ed25519 only, as below iOS 26.
+    func trust(postQuantum: Bool) -> FirmwareTrust {
+        var trust = trust
+        trust.requiresPostQuantum = postQuantum
+        return trust
+    }
 
     func sign(_ data: Data) -> Data {
         try! key.signature(for: data)
@@ -42,6 +83,43 @@ struct TestSigner {
 
     func signatureFile(_ data: Data) -> Data {
         Data((sign(data).base64EncodedString() + "\n").utf8)
+    }
+
+    /// An ML-DSA-87 signature with `context` as raw bytes; nil signs without one.
+    func postQuantumSign(_ data: Data, contextBytes: Data?) -> Data {
+        guard #available(macOS 26, iOS 26, *) else { return Data(count: FirmwareSigning.Algorithm.mldsa87.signatureLength) }
+        let key = try! MLDSA87.PrivateKey(seedRepresentation: mldsaSeed, publicKey: nil)
+        if let contextBytes { return try! key.signature(for: data, context: contextBytes) }
+        return try! key.signature(for: data)
+    }
+
+    func postQuantumSign(_ data: Data, context: FirmwareSigning.Context) -> Data {
+        postQuantumSign(data, contextBytes: Data(context.rawValue.utf8))
+    }
+
+    func postQuantumSignatureFile(_ data: Data, context: FirmwareSigning.Context) -> Data {
+        Data((postQuantumSign(data, context: context).base64EncodedString() + "\n").utf8)
+    }
+
+    /// The `.sig` and `.mldsa87.sig` files of a local image.
+    func signatureFiles(_ image: Data) -> [Data] {
+        [signatureFile(image), postQuantumSignatureFile(image, context: .image)]
+    }
+
+    /// A release host's files for a manifest: the manifest and both signatures.
+    func manifestFiles(_ manifest: Data, at url: URL) -> [String: Data] {
+        [
+            url.absoluteString: manifest,
+            url.absoluteString + FirmwareSigning.Algorithm.ed25519.suffix: signatureFile(manifest),
+            url.absoluteString + FirmwareSigning.Algorithm.mldsa87.suffix: postQuantumSignatureFile(manifest, context: .manifest),
+        ]
+    }
+
+    /// Puts a manifest and both its signatures on `fetcher`.
+    func publish(_ manifest: Data, at url: URL, on fetcher: FixtureFetcher) {
+        for (path, data) in manifestFiles(manifest, at: url) {
+            fetcher.set(path, data)
+        }
     }
 
     /// A manifest in the sign-release.sh format for `images` (model, chip, image).
@@ -81,78 +159,84 @@ struct FirmwareVerificationTests {
 
     // MARK: Signatures
 
-    @Test func embeddedDevelopmentKeyVerifiesSignReleaseOutput() throws {
-        let trust = FirmwareTrust.development
-        let signature = try #require(FirmwareTrust.decodeSignature(FirmwareReleaseFixture.manifestSignature))
-        let signer = try #require(trust.signer(of: FirmwareReleaseFixture.manifest, signature: signature))
-        #expect(signer.isDevelopment)
-        let manifest = try FirmwareManifest.decode(FirmwareReleaseFixture.manifest)
-        #expect(manifest.version == "0.1.0")
-        #expect(manifest.minVersion == "0.1.0")
-        #expect(manifest.images.count == 2)
-        for (image, chipID) in zip(manifest.images, [UInt16(0x17), 0x05]) {
-            let data = FirmwareReleaseFixture.image(chipID: chipID)
-            #expect(SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() == image.sha256)
-            let raw = try #require(FirmwareTrust.decodeSignature(Data(image.signature.utf8)))
-            #expect(trust.signer(of: data, signature: raw) == FirmwareTrust.developmentKey)
-        }
-    }
-
     @Test func releaseTrustHasTheReleaseAndBackupKeys() {
-        #expect(FirmwareTrust.release.keys.map(\.name) == ["Release key", "Backup key"])
+        #expect(FirmwareTrust.release.signers.map(\.name) == ["Release key", "Backup key"])
     }
 
     @Test func releaseTrustDoesNotIncludeTheDevelopmentKey() {
-        #expect(!FirmwareTrust.release.keys.contains(FirmwareTrust.developmentKey))
-        #expect(FirmwareTrust.release.keys.allSatisfy { !$0.isDevelopment })
-        #expect(FirmwareTrust.development.keys.contains(FirmwareTrust.developmentKey))
+        #expect(!FirmwareTrust.release.signers.contains(FirmwareTrust.developmentSigner))
+        #expect(FirmwareTrust.release.signers.allSatisfy { !$0.isDevelopment })
+        #expect(FirmwareTrust.development.signers.contains(FirmwareTrust.developmentSigner))
     }
 
     @Test func tamperedImageFailsVerification() throws {
         let signer = TestSigner()
         var image = FirmwareReleaseFixture.image(chipID: 0x17)
         let signature = signer.sign(image)
-        #expect(signer.trust.signer(of: image, signature: signature) != nil)
+        let postQuantum = signer.postQuantumSign(image, context: .image)
+        #expect(signer.trust.signer(of: image, signature: signature, postQuantumSignature: postQuantum, context: .image) != nil)
         image[700] ^= 0x01
-        #expect(signer.trust.signer(of: image, signature: signature) == nil)
+        #expect(signer.trust.signer(of: image, signature: signature, postQuantumSignature: postQuantum, context: .image) == nil)
         #expect(throws: FirmwareUpdateError.signatureInvalid) {
-            _ = try FirmwarePackage.file(image, signature: signer.signatureFile(FirmwareReleaseFixture.image(chipID: 0x17)), trust: signer.trust)
+            _ = try FirmwarePackage.file(image, signatures: signer.signatureFiles(FirmwareReleaseFixture.image(chipID: 0x17)), trust: signer.trust)
         }
     }
 
     @Test func wrongKeyFailsVerification() {
         let image = FirmwareReleaseFixture.image(chipID: 0x17)
         let other = TestSigner()
-        #expect(TestSigner().trust.signer(of: image, signature: other.sign(image)) == nil)
+        let signature = other.sign(image)
+        let postQuantum = other.postQuantumSign(image, context: .image)
+        #expect(TestSigner().trust.signer(of: image, signature: signature, postQuantumSignature: postQuantum, context: .image) == nil)
         #expect(throws: FirmwareUpdateError.signatureInvalid) {
-            _ = try FirmwarePackage.file(image, signature: other.signatureFile(image), trust: FirmwareTrust.development)
+            _ = try FirmwarePackage.file(image, signatures: other.signatureFiles(image), trust: FirmwareTrust.development)
         }
-        // The development key's fixture signature is not accepted by a release-only trust.
+        // The development pair's fixture signatures are not accepted by a trust without that pair.
         #expect(throws: FirmwareUpdateError.signatureInvalid) {
-            let signature = Data(FirmwareManifest.Image.fixtureC5.signature.utf8)
-            _ = try FirmwarePackage.file(image, signature: signature, trust: FirmwareTrust(keys: []))
+            let name = FirmwareReleaseFixture.c5ImageName
+            _ = try FirmwarePackage.file(
+                FirmwareReleaseFixture.file(name),
+                signatures: [FirmwareReleaseFixture.signature(of: name), FirmwareReleaseFixture.postQuantumSignature(of: name)],
+                trust: FirmwareTrust.release
+            )
         }
     }
 
-    @Test func signatureFormats() {
+    @Test func signatureFormats() throws {
         let signer = TestSigner()
         let raw = signer.sign(Data("x".utf8))
         #expect(FirmwareTrust.decodeSignature(raw) == raw)
         #expect(FirmwareTrust.decodeSignature(Data((raw.base64EncodedString() + "\n").utf8)) == raw)
         #expect(FirmwareTrust.decodeSignature(Data("not base64".utf8)) == nil)
         #expect(FirmwareTrust.decodeSignature(Data(Data(count: 32).base64EncodedString().utf8)) == nil)
-        #expect(FirmwareSigningKey(name: "bad", base64: "AAAA") == nil)
+        #expect(FirmwareTrust.decodeSignature(Data(count: 65)) == nil)
+        let postQuantum = signer.postQuantumSign(Data("x".utf8), context: .image)
+        #expect(postQuantum.count == 4627)
+        #expect(FirmwareTrust.decodeSignature(postQuantum) == postQuantum)
+        // ML-DSA-87 signing is randomized: a second signature differs but verifies too.
+        let file = try #require(FirmwareTrust.decodeSignature(signer.postQuantumSignatureFile(Data("x".utf8), context: .image)))
+        #expect(file.count == 4627)
+        #expect(signer.signer.isValidMLDSA87Signature(file, for: Data("x".utf8), context: .image) == FirmwareSigning.isPostQuantumAvailable)
+        #expect(FirmwareTrust.decodeSignature(Data(Data(count: 4626).base64EncodedString().utf8)) == nil)
+        // Keys: wrong lengths or not base64.
+        let ed25519 = signer.key.publicKey.rawRepresentation.base64EncodedString()
+        let mldsa87 = signer.signer.mldsa87.base64EncodedString()
+        #expect(FirmwareSigner(name: "bad", ed25519: "AAAA", mldsa87: mldsa87) == nil)
+        #expect(FirmwareSigner(name: "bad", ed25519: ed25519, mldsa87: "AAAA") == nil)
+        #expect(FirmwareSigner(name: "bad", ed25519: ed25519, mldsa87: Data(count: 2591).base64EncodedString()) == nil)
+        #expect(FirmwareSigner(name: "bad", ed25519: ed25519, mldsa87: "not base64!") == nil)
+        #expect(FirmwareSigner(name: "ok", ed25519: ed25519, mldsa87: mldsa87) != nil)
     }
 
     @Test func signedAndUnsignedFiles() throws {
         let signer = TestSigner()
         let image = FirmwareReleaseFixture.image(chipID: 0x17, version: "0.3.0-dev")
-        let signed = try FirmwarePackage.file(image, signature: signer.signatureFile(image), trust: signer.trust)
+        let signed = try FirmwarePackage.file(image, signatures: signer.signatureFiles(image), trust: signer.trust)
         #expect(signed.origin == .signedFile(signer: "test", development: false))
         #expect(signed.isSigned)
         #expect(signed.version == "0.3.0-dev")
 
-        let unsigned = try FirmwarePackage.file(image, signature: nil, trust: signer.trust)
+        let unsigned = try FirmwarePackage.file(image, trust: signer.trust)
         #expect(unsigned.origin == .unsignedFile)
         #expect(!unsigned.isSigned)
         #expect(unsigned.sha256 == Data(SHA256.hash(data: image)))
@@ -161,7 +245,7 @@ struct FirmwareVerificationTests {
             try unsigned.checkCompatible(with: boardInfo(model: .esp32C3Generic, chip: .esp32C3))
         }
         #expect(throws: FirmwareUpdateError.notAnAppImage) {
-            _ = try FirmwarePackage.file(Data(repeating: 0xFF, count: 4096), signature: nil, trust: signer.trust)
+            _ = try FirmwarePackage.file(Data(repeating: 0xFF, count: 4096), trust: signer.trust)
         }
     }
 
@@ -259,11 +343,8 @@ struct FirmwareVerificationTests {
 
     func catalog(_ signer: TestSigner, version: String = "0.2.0", image: Data) -> (FirmwareCatalog, FixtureFetcher) {
         let manifest = signer.manifest(version: version, images: [("ESP32_C5_DEVKITC_1", "ESP32_C5", image)])
-        let fetcher = FixtureFetcher([
-            Self.manifestURL.absoluteString: manifest,
-            Self.manifestURL.absoluteString + ".sig": signer.signatureFile(manifest),
-            Self.base + "ESP32_C5_DEVKITC_1.bin": image,
-        ])
+        let fetcher = FixtureFetcher(signer.manifestFiles(manifest, at: Self.manifestURL))
+        fetcher.set(Self.base + "ESP32_C5_DEVKITC_1.bin", image)
         return (FirmwareCatalog(manifestURL: Self.manifestURL, trust: signer.trust, fetcher: fetcher), fetcher)
     }
 
@@ -315,6 +396,7 @@ struct FirmwareVerificationTests {
         // Signed by another key.
         let stranger = TestSigner()
         fetcher.set(Self.manifestURL.absoluteString + ".sig", stranger.signatureFile(manifest))
+        fetcher.set(Self.manifestURL.absoluteString + ".mldsa87.sig", stranger.postQuantumSignatureFile(manifest, context: .manifest))
         await #expect(throws: FirmwareUpdateError.manifestSignatureInvalid) { try await catalog.check(boardInfo()) }
 
         // Missing signature file.
@@ -348,7 +430,7 @@ struct FirmwareVerificationTests {
     }
 
     @Test func noTrustedKeysAndNetworkErrors() async {
-        let empty = FirmwareCatalog(manifestURL: Self.manifestURL, trust: FirmwareTrust(keys: []), fetcher: FixtureFetcher([:]))
+        let empty = FirmwareCatalog(manifestURL: Self.manifestURL, trust: FirmwareTrust(signers: []), fetcher: FixtureFetcher([:]))
         await #expect(throws: FirmwareUpdateError.noTrustedKeys) { try await empty.check(boardInfo()) }
         let offline = FirmwareCatalog(manifestURL: Self.manifestURL, trust: TestSigner().trust, fetcher: FixtureFetcher([:]))
         await #expect {

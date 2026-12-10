@@ -14,19 +14,16 @@ struct FirmwarePolicyTests {
         let manifest = signer.manifest(
             version: version, images: [("ESP32_C5_DEVKITC_1", "ESP32_C5", image)], minVersion: minVersion
         )
-        return FixtureFetcher([
-            Self.manifestURL.absoluteString: manifest,
-            Self.manifestURL.absoluteString + ".sig": signer.signatureFile(manifest),
-            Self.base + "ESP32_C5_DEVKITC_1.bin": image,
-        ])
+        let fetcher = FixtureFetcher(signer.manifestFiles(manifest, at: Self.manifestURL))
+        fetcher.set(Self.base + "ESP32_C5_DEVKITC_1.bin", image)
+        return fetcher
     }
 
     func publish(_ fetcher: FixtureFetcher, _ signer: TestSigner, version: String, minVersion: String? = nil, image: Data) {
         let manifest = signer.manifest(
             version: version, images: [("ESP32_C5_DEVKITC_1", "ESP32_C5", image)], minVersion: minVersion
         )
-        fetcher.set(Self.manifestURL.absoluteString, manifest)
-        fetcher.set(Self.manifestURL.absoluteString + ".sig", signer.signatureFile(manifest))
+        signer.publish(manifest, at: Self.manifestURL, on: fetcher)
         fetcher.set(Self.base + "ESP32_C5_DEVKITC_1.bin", image)
     }
 
@@ -35,12 +32,12 @@ struct FirmwarePolicyTests {
     @Test func signedLocalFilesNeedTheBoardModelAndDowngradeConsents() throws {
         let signer = TestSigner()
         let older = FirmwareReleaseFixture.image(chipID: 0x17, version: "0.1.0")
-        let package = try FirmwarePackage.file(older, signature: signer.signatureFile(older), trust: signer.trust)
+        let package = try FirmwarePackage.file(older, signatures: signer.signatureFiles(older), trust: signer.trust)
         #expect(package.requiredConsents(for: boardInfo(version: "0.2.0")) == [.boardModel("Test board"), .notNewer(.older)])
         #expect(package.requiredConsents(for: boardInfo(version: "0.1.0")) == [.boardModel("Test board"), .notNewer(.same)])
         #expect(package.requiredConsents(for: boardInfo(version: "0.0.9")) == [.boardModel("Test board")])
 
-        let unsigned = try FirmwarePackage.file(older, signature: nil, trust: signer.trust)
+        let unsigned = try FirmwarePackage.file(older, trust: signer.trust)
         #expect(unsigned.requiredConsents(for: boardInfo(version: "0.0.9")) == [.unsigned, .boardModel("Test board")])
     }
 
@@ -127,9 +124,7 @@ struct FirmwarePolicyTests {
         let entries = String(decoding: signer.manifest(version: "0.2.0", images: [("ESP32_C5_DEVKITC_1", "ESP32_C5", image)]), as: UTF8.self)
             .replacingOccurrences(of: "\"url\": \"ESP32_C5_DEVKITC_1.bin\"", with: "\"url\": \"http://cdn.example.com/a.bin\"")
         let manifest = Data(entries.utf8)
-        let fetcher = FixtureFetcher([
-            Self.manifestURL.absoluteString: manifest, Self.manifestURL.absoluteString + ".sig": signer.signatureFile(manifest),
-        ])
+        let fetcher = FixtureFetcher(signer.manifestFiles(manifest, at: Self.manifestURL))
         let strict = FirmwareCatalog(manifestURL: Self.manifestURL, trust: signer.trust, fetcher: fetcher)
         await #expect(throws: FirmwareUpdateError.manifestInvalid("image URL is not https")) { try await strict.check(boardInfo()) }
         let local = FirmwareCatalog(manifestURL: Self.manifestURL, trust: signer.trust, fetcher: fetcher, allowsInsecureHTTP: true)
@@ -138,16 +133,21 @@ struct FirmwarePolicyTests {
 
     @Test func signatureURLKeepsTheQuery() {
         let url = URL(string: "https://example.com/dl/firmware-manifest.json?token=abc")!
-        #expect(FirmwareCatalog.signatureURL(for: url)?.absoluteString == "https://example.com/dl/firmware-manifest.json.sig?token=abc")
-        #expect(FirmwareCatalog.signatureURL(for: Self.manifestURL)?.absoluteString == Self.base + "firmware-manifest.json.sig")
+        #expect(FirmwareCatalog.signatureURL(for: url, suffix: ".sig")?.absoluteString == "https://example.com/dl/firmware-manifest.json.sig?token=abc")
+        #expect(FirmwareCatalog.signatureURL(for: url, suffix: ".mldsa87.sig")?.absoluteString
+            == "https://example.com/dl/firmware-manifest.json.mldsa87.sig?token=abc")
+        #expect(FirmwareCatalog.signatureURL(for: Self.manifestURL, suffix: ".sig")?.absoluteString == Self.base + "firmware-manifest.json.sig")
     }
 
-    /// The firmware release workflow uploads `firmware-manifest.json` and its
-    /// `.sig` to each GitHub release; the latest one is reached by this path.
+    /// The firmware release workflow uploads `firmware-manifest.json`, its
+    /// `.sig` and its `.mldsa87.sig` to each GitHub release; the latest one is
+    /// reached by this path.
     @Test func defaultManifestIsTheLatestFirmwareReleaseAsset() {
         let url = FirmwareCatalog.defaultManifestURL.absoluteString
         #expect(url == "https://github.com/christianrowlands/network-survey-esp32/releases/latest/download/firmware-manifest.json")
-        #expect(FirmwareCatalog.signatureURL(for: FirmwareCatalog.defaultManifestURL)?.absoluteString == url + ".sig")
+        let manifest = FirmwareCatalog.defaultManifestURL
+        #expect(FirmwareCatalog.signatureURL(for: manifest, suffix: FirmwareSigning.Algorithm.ed25519.suffix)?.absoluteString == url + ".sig")
+        #expect(FirmwareCatalog.signatureURL(for: manifest, suffix: FirmwareSigning.Algorithm.mldsa87.suffix)?.absoluteString == url + ".mldsa87.sig")
     }
 
     @Test func oversizedDownloadsAndFilesAreRefused() async throws {
@@ -173,7 +173,7 @@ struct FirmwarePolicyTests {
         #expect(throws: FirmwareUpdateError.self) { try FirmwareManifest.decode(Data(big.utf8)) }
         // A local file over the limit.
         let huge = FirmwareReleaseFixture.image(chipID: 0x17, size: FirmwareLimits.maxImageBytes + 1)
-        #expect(throws: FirmwareUpdateError.imageTooLarge) { _ = try FirmwarePackage.file(huge, signature: nil, trust: signer.trust) }
+        #expect(throws: FirmwareUpdateError.imageTooLarge) { _ = try FirmwarePackage.file(huge, trust: signer.trust) }
     }
 
     @Test func fetchErrorsReadWell() {
@@ -196,9 +196,12 @@ struct FirmwarePolicyTests {
     }
 
     #if DEBUG
-    @Test func developmentKeyExistsOnlyInDebug() {
-        #expect(FirmwareTrust.developmentKey.isDevelopment)
-        #expect(!FirmwareTrust.release.keys.contains(FirmwareTrust.developmentKey))
+    @Test func developmentPairExistsOnlyInDebug() {
+        #expect(FirmwareTrust.developmentSigner.isDevelopment)
+        #expect(!FirmwareTrust.release.signers.contains(FirmwareTrust.developmentSigner))
+        // Neither of its keys is in a release pair either.
+        #expect(!FirmwareTrust.release.signers.contains { $0.ed25519 == FirmwareTrust.developmentSigner.ed25519 })
+        #expect(!FirmwareTrust.release.signers.contains { $0.mldsa87 == FirmwareTrust.developmentSigner.mldsa87 })
     }
     #endif
 }

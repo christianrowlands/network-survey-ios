@@ -158,7 +158,7 @@ private struct FirmwareUpdateContent: View {
             Button("Install from file...") { importing = true }
                 .frame(maxWidth: .infinity, minHeight: Theme.Spacing.touchTarget)
                 .accessibilityIdentifier("firmware.fromFile")
-            Text("Choose the app image (.bin). To install a signed build, pick its .sig file too.")
+            Text("Choose the app image (.bin). To install a signed build, pick its .sig files too.")
                 .font(Theme.Fonts.caption)
                 .foregroundStyle(Theme.Colors.ink2)
         }
