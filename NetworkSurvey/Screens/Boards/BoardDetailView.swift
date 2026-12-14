@@ -42,7 +42,7 @@ struct BoardDetailView: View {
 
             if let status = state?.status, state?.connection.isConnected == true {
                 Section("Now") {
-                    LabeledContent("Battery", value: BoardBattery.percent(status).map { "\($0)% (\(status.batteryMv) mV)" } ?? "None, USB powered")
+                    LabeledContent("Battery", value: BoardBattery.percent(status).map { status.hasBatteryMv ? "\($0)% (\(status.batteryMv) mV)" : "\($0)%" } ?? "None, USB powered")
                     LabeledContent("Doing", value: BoardText.assignment(state?.assignment, status: status) ?? "Waiting for a survey")
                     if status.currentChannel > 0 {
                         LabeledContent("Channel now", value: "\(status.currentChannel)")

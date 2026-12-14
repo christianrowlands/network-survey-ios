@@ -1651,6 +1651,18 @@ public nonisolated struct NSBBoardStatus: @unchecked Sendable {
     set {_uniqueStorage()._droppedUnnumberedRecords = newValue}
   }
 
+  /// Charge from the board's fuel gauge, 0 to 100, when it has one. More
+  /// accurate than a charge worked out from battery_mv, which reads high under
+  /// load and while charging: apps show this when it is present.
+  public var batteryPercent: UInt32 {
+    get {_storage._batteryPercent ?? 0}
+    set {_uniqueStorage()._batteryPercent = newValue}
+  }
+  /// Returns true if `batteryPercent` has been explicitly set.
+  public var hasBatteryPercent: Bool {_storage._batteryPercent != nil}
+  /// Clears the value of `batteryPercent`. Subsequent reads from it will return its default value.
+  public mutating func clearBatteryPercent() {_uniqueStorage()._batteryPercent = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -3330,7 +3342,7 @@ nonisolated extension NSBPingResult: SwiftProtobuf.Message, SwiftProtobuf._Messa
 
 nonisolated extension NSBBoardStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".BoardStatus"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}board_time_ms\0\u{3}time_synced\0\u{1}state\0\u{1}role\0\u{3}current_channel\0\u{3}records_per_sec\0\u{3}ring_fill_percent\0\u{3}dropped_records\0\u{3}dropped_raw_frames\0\u{3}dropped_rx_frames\0\u{3}rx_frames_per_sec\0\u{3}uptime_ms\0\u{3}free_heap_bytes\0\u{3}min_free_heap_bytes\0\u{3}gps_state\0\u{3}battery_mv\0\u{3}pairing_mode\0\u{3}bond_count\0\u{1}mtu\0\u{3}stream_id\0\u{3}first_available_rseq\0\u{3}next_rseq\0\u{3}backlog_bytes\0\u{3}conn_interval_us\0\u{3}stop_reason\0\u{3}dropped_unnumbered_records\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}board_time_ms\0\u{3}time_synced\0\u{1}state\0\u{1}role\0\u{3}current_channel\0\u{3}records_per_sec\0\u{3}ring_fill_percent\0\u{3}dropped_records\0\u{3}dropped_raw_frames\0\u{3}dropped_rx_frames\0\u{3}rx_frames_per_sec\0\u{3}uptime_ms\0\u{3}free_heap_bytes\0\u{3}min_free_heap_bytes\0\u{3}gps_state\0\u{3}battery_mv\0\u{3}pairing_mode\0\u{3}bond_count\0\u{1}mtu\0\u{3}stream_id\0\u{3}first_available_rseq\0\u{3}next_rseq\0\u{3}backlog_bytes\0\u{3}conn_interval_us\0\u{3}stop_reason\0\u{3}dropped_unnumbered_records\0\u{3}battery_percent\0")
 
   fileprivate class _StorageClass {
     var _boardTimeMs: UInt64 = 0
@@ -3359,6 +3371,7 @@ nonisolated extension NSBBoardStatus: SwiftProtobuf.Message, SwiftProtobuf._Mess
     var _connIntervalUs: UInt32 = 0
     var _stopReason: NSBStopReason = .none
     var _droppedUnnumberedRecords: UInt32 = 0
+    var _batteryPercent: UInt32? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -3395,6 +3408,7 @@ nonisolated extension NSBBoardStatus: SwiftProtobuf.Message, SwiftProtobuf._Mess
       _connIntervalUs = source._connIntervalUs
       _stopReason = source._stopReason
       _droppedUnnumberedRecords = source._droppedUnnumberedRecords
+      _batteryPercent = source._batteryPercent
     }
   }
 
@@ -3439,6 +3453,7 @@ nonisolated extension NSBBoardStatus: SwiftProtobuf.Message, SwiftProtobuf._Mess
         case 24: try { try decoder.decodeSingularUInt32Field(value: &_storage._connIntervalUs) }()
         case 25: try { try decoder.decodeSingularEnumField(value: &_storage._stopReason) }()
         case 26: try { try decoder.decodeSingularUInt32Field(value: &_storage._droppedUnnumberedRecords) }()
+        case 27: try { try decoder.decodeSingularUInt32Field(value: &_storage._batteryPercent) }()
         default: break
         }
       }
@@ -3529,6 +3544,9 @@ nonisolated extension NSBBoardStatus: SwiftProtobuf.Message, SwiftProtobuf._Mess
       if _storage._droppedUnnumberedRecords != 0 {
         try visitor.visitSingularUInt32Field(value: _storage._droppedUnnumberedRecords, fieldNumber: 26)
       }
+      try { if let v = _storage._batteryPercent {
+        try visitor.visitSingularUInt32Field(value: v, fieldNumber: 27)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -3564,6 +3582,7 @@ nonisolated extension NSBBoardStatus: SwiftProtobuf.Message, SwiftProtobuf._Mess
         if _storage._connIntervalUs != rhs_storage._connIntervalUs {return false}
         if _storage._stopReason != rhs_storage._stopReason {return false}
         if _storage._droppedUnnumberedRecords != rhs_storage._droppedUnnumberedRecords {return false}
+        if _storage._batteryPercent != rhs_storage._batteryPercent {return false}
         return true
       }
       if !storagesAreEqual {return false}
