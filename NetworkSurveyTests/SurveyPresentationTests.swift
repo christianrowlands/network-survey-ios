@@ -1,4 +1,5 @@
 import BoardKit
+import BoardProtocol
 import Destinations
 import Foundation
 import SurveyCore
@@ -113,6 +114,19 @@ struct SurveyPresentationTests {
         #expect(BoardBattery.percent(millivolts: 3300) == 0)
         #expect(BoardBattery.percent(millivolts: 3000) == 0)
         #expect(BoardBattery.percent(millivolts: 3650) == 18)
+    }
+
+    @Test("Board battery prefers the fuel gauge")
+    func batteryGauge() {
+        // The gauge read 33% while the voltage curve said 55% (T-Display C5 drive test).
+        var status = NSBBoardStatus()
+        #expect(BoardBattery.percent(status) == nil)
+        status.batteryMv = 3833
+        #expect(BoardBattery.percent(status) == 55)
+        status.batteryPercent = 33
+        #expect(BoardBattery.percent(status) == 33)
+        status.batteryPercent = 120
+        #expect(BoardBattery.percent(status) == 100)
     }
 
     @Test("Board roles are kept across launches")

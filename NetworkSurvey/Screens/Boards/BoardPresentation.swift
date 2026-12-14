@@ -2,7 +2,9 @@ import BoardKit
 import BoardProtocol
 import Foundation
 
-/// Scout battery from the reported cell voltage (a single LiPo cell).
+/// Scout battery charge. A board with a fuel gauge (the T-Display C5) reports its charge in
+/// `battery_percent`, which matches the Scout's screen. Otherwise it comes from the reported
+/// cell voltage (a single LiPo cell), which reads high under load and while charging.
 enum BoardBattery {
     /// Open-circuit voltage to charge, piecewise linear: 4.20 V full, 3.30 V empty.
     private static let curve: [(mv: Double, percent: Double)] = [
@@ -19,8 +21,11 @@ enum BoardBattery {
         return 100
     }
 
+    /// The fuel gauge's charge when the board sends one, else the charge from the voltage, or nil
+    /// when the board reports no battery (USB powered).
     static func percent(_ status: NSBBoardStatus) -> Int? {
-        status.hasBatteryMv ? percent(millivolts: Int(status.batteryMv)) : nil
+        if status.hasBatteryPercent { return min(Int(status.batteryPercent), 100) }
+        return status.hasBatteryMv ? percent(millivolts: Int(status.batteryMv)) : nil
     }
 
     /// An SF Symbol for the level.
