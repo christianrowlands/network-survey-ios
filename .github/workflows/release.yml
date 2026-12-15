@@ -54,8 +54,12 @@ jobs:
       - uses: actions/checkout@v7
       - run: xcodebuild -version
 
-      - name: Install XcodeGen and sentry-cli
-        run: brew install xcodegen getsentry/tools/sentry-cli
+      # Sentry CLI 4 is the getsentry/tools/sentry formula (sentry-cli was
+      # renamed to it). Homebrew loads a formula from a tap outside Homebrew
+      # only once trusted, and installing it by its full name trusts that
+      # formula alone.
+      - name: Install XcodeGen and the Sentry CLI
+        run: brew install xcodegen getsentry/tools/sentry
 
       - name: Write Config/Local.xcconfig
         env:
