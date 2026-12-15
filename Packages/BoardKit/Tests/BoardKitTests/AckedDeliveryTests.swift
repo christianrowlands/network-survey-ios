@@ -300,7 +300,9 @@ struct AckedDeliveryTests {
         await phone.advance(byMs: 2_000)
         #expect(phone.manager.boards[phone.id]?.recordStream?.withheldRecords ?? 0 > 0)
         let discarded = await phone.manager.discardStoredRecords(phone.id)
-        #expect(discarded > 0 && phone.counters.discardedRecords == discarded && phone.counters.recordsLost == 0)
+        #expect(discarded > 0)
+        // The counters follow the transport's stream event, which another task delivers.
+        #expect(await eventually { phone.counters.discardedRecords == discarded && phone.counters.recordsLost == 0 })
         #expect(await eventually { phone.central.storedRecords(phone.id).map { $0.first == $0.next } == true })
         #expect(await eventually { phone.manager.boards[phone.id]?.recordStream?.withheldRecords == 0 })
         phone.central.shutdown()
@@ -324,6 +326,8 @@ struct AckedDeliveryTests {
         phone.manager.skipDrain()
         await stopping.value
         #expect(phone.manager.drain == nil)
+        // The counters follow the transport's stream event, which another task delivers.
+        #expect(await eventually { phone.counters.discardedRecords > 0 })
         let discarded = phone.counters.discardedRecords
         #expect(discarded > 0 && phone.counters.lostRecords == 0 && phone.counters.recordsLost == 0)
         #expect(phone.counters.records + discarded == Int(phone.through))
