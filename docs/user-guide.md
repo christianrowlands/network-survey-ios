@@ -80,7 +80,9 @@ to pair**. To pair it with this iPhone, hold its **BOOT** button for about
 keeps one pairing: pairing a new phone replaces the old one.
 
 After pairing, the app reconnects to the Scout on its own whenever it is in
-range. You do not need to pair again.
+range. You do not need to pair again. With no survey running, the app lets go
+of the Scout while it is in the background, which saves battery on both, and
+reconnects when you open it again. During a survey it stays connected.
 
 A Scout on battery turns itself off when it has not been used for 30 minutes,
 never during a survey. It tells the app first, and its row shows **Turned

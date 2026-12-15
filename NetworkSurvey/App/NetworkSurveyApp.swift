@@ -21,6 +21,7 @@ struct NetworkSurveyApp: App {
         }
         .onChange(of: scenePhase) { _, phase in
             appDelegate.model.scenePhaseChanged(active: phase == .active)
+            if phase == .background { appDelegate.model.sceneEnteredBackground() }
         }
     }
 }

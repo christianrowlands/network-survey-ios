@@ -6,6 +6,7 @@ import NearbyKit
 import Observation
 import OSLog
 import SurveyCore
+import UIKit
 
 /// The tab bar. Survey, Signals and Map come first, in the order Network
 /// Survey uses on Android; Tools holds what works without a survey.
@@ -279,7 +280,33 @@ final class AppModel {
         Task { await access.refresh() }
         updateIdleTimer()
         // A Live Activity can only start in the foreground (after a background resume).
-        if active { syncLiveActivity() }
+        if active {
+            syncLiveActivity()
+            boardManager.reclaimReleasedBoards()
+        }
+    }
+
+    /// The app went to the background: with no survey running, let go of the Scouts now.
+    func sceneEnteredBackground() {
+        let task = UIApplication.shared.beginBackgroundTask(withName: "Release Scouts", expirationHandler: nil)
+        Task {
+            await releaseScoutsInBackground()
+            UIApplication.shared.endBackgroundTask(task)
+        }
+    }
+
+    /// With no survey running, the app keeps no link to a Scout while it is in
+    /// the background, so neither radio stays busy and the Scout can turn
+    /// itself off when it is not used. The foreground connects them again
+    /// (`scenePhaseChanged`). Checked every second too, for a survey that ends
+    /// in the background and for a launch in the background. The demo Scout
+    /// is left connected.
+    func releaseScoutsInBackground() async {
+        guard UIApplication.shared.applicationState == .background, survey.state == .idle else { return }
+        let released = await boardManager.releaseIdleBoards(keeping: demoBoardIDs)
+        if !released.isEmpty {
+            Self.log.info("released \(released.count, privacy: .public) Scouts in the background")
+        }
     }
 
     func open(_ route: SettingsRoute) {
@@ -352,6 +379,7 @@ final class AppModel {
             syncLiveActivity()
             updateIdleTimer()
             checkScoutBatteries()
+            await releaseScoutsInBackground()
             if count % 3 == 0 && isScreenActive { await access.refresh() }
             if count % 5 == 0 { nsAnalyticsState = await uploader.state() }
             count += 1

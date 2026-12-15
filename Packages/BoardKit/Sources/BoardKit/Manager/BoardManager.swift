@@ -102,6 +102,8 @@ public final class BoardManager {
     @ObservationIgnored var releases: [BoardID: Int] = [:]
     /// Boards a firmware update drives directly over the transport.
     @ObservationIgnored var updating: Set<BoardID> = []
+    /// Boards `releaseIdleBoards` let go, for `reclaimReleasedBoards`.
+    @ObservationIgnored var released: Set<BoardID> = []
     @ObservationIgnored var reconnectTasks: [BoardID: Task<Void, Never>] = [:]
     @ObservationIgnored var gapStarts: [BoardID: Date] = [:]
     @ObservationIgnored var resplitTask: Task<Void, Never>?
@@ -320,6 +322,7 @@ public final class BoardManager {
         await transport.disconnect(id)
         await transport.forgetKnownBoard(id, keepBond: !wipeBonds)
         boards[id] = nil
+        released.remove(id)
         roles[id] = nil
         router.reset(id)
         await rebalance()
