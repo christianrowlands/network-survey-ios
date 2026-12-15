@@ -29,64 +29,18 @@ jobs:
       - name: No em dashes or home paths
         run: scripts/check-text.sh
 
-  packages:
-    name: List packages
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      list: ${{ steps.list.outputs.list }}
-    steps:
-      - uses: actions/checkout@v7
-      - id: list
-        run: |
-          list=$(for manifest in Packages/*/Package.swift Tools/*/Package.swift; do dirname "$manifest"; done | jq -R . | jq -cs .)
-          echo "list=$list" >> "$GITHUB_OUTPUT"
-
+  # The packages and the generated-code check share one macOS job, and the app
+  # its own: a job per package asked for a dozen macOS runners a run, and with
+  # a release's CI running beside the push's, jobs waited past GitHub's limit
+  # for a runner and were canceled. Each package builds in a few minutes and
+  # tests in seconds, so running them one after another costs little.
   swift-test:
-    name: swift test ${{ matrix.package }}
-    needs: packages
+    name: Packages and generated code
     runs-on: xcode-27
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        package: ${{ fromJSON(needs.packages.outputs.list) }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - run: xcodebuild -version
-      # The MQTT tests start a private broker and skip themselves without one.
-      - name: Install mosquitto
-        if: matrix.package == 'Packages/Destinations'
-        run: brew install mosquitto
-      # Tools have no tests, so they only build.
-      - name: Build
-        env:
-          PACKAGE: ${{ matrix.package }}
-        run: |
-          if [ -d "$PACKAGE/Tests" ]; then
-            swift build --package-path "$PACKAGE" --force-resolved-versions --build-tests
-          else
-            swift build --package-path "$PACKAGE" --force-resolved-versions
-          fi
-      # The suites finish in seconds, so a test run this long has hung.
-      # swift test holds its output until it exits when it writes to a pipe,
-      # which hides the test that hung; a pseudo terminal makes it print each
-      # test as it runs.
-      - name: Test
-        timeout-minutes: 10
-        env:
-          PACKAGE: ${{ matrix.package }}
-        run: |
-          if [ -d "$PACKAGE/Tests" ]; then
-            script -q /dev/null swift test --package-path "$PACKAGE" --force-resolved-versions --skip-build < /dev/null
-          fi
-
-  codegen:
-    name: Generated code
-    runs-on: xcode-27
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
 
       # The board protocol's source of truth is the firmware repository's
       # default branch. The repository variable FIRMWARE_REPOSITORY (owner/name,
@@ -97,8 +51,11 @@ jobs:
           path: firmware-repo
           persist-credentials: false
 
-      - name: Install protoc
-        run: brew install protobuf
+      # protoc for the generated-code checks. The MQTT tests in
+      # Packages/Destinations start a private mosquitto broker and skip
+      # themselves without one.
+      - name: Install protoc and mosquitto
+        run: brew install protobuf mosquitto
 
       # Fails when the proto copy, its test fixtures or the generated Swift
       # differ from the firmware repository.
@@ -107,6 +64,45 @@ jobs:
 
       - name: NS Messaging gRPC code up to date
         run: scripts/gen-ns-messaging-grpc.sh --check
+
+      # Every package builds even when one fails, and the step lists the ones
+      # that failed. Tools have no tests, so they only build.
+      - name: Build
+        run: |
+          failed=()
+          for manifest in Packages/*/Package.swift Tools/*/Package.swift; do
+            package=$(dirname "$manifest")
+            echo "::group::Build $package"
+            if [ -d "$package/Tests" ]; then
+              swift build --package-path "$package" --force-resolved-versions --build-tests || failed+=("$package")
+            else
+              swift build --package-path "$package" --force-resolved-versions || failed+=("$package")
+            fi
+            echo "::endgroup::"
+          done
+          if [ ${#failed[@]} -gt 0 ]; then
+            echo "::error::build failed: ${failed[*]}"
+            exit 1
+          fi
+
+      # The suites finish in seconds, so a test run this long has hung.
+      # swift test holds its output until it exits when it writes to a pipe,
+      # which hides the test that hung; a pseudo terminal makes it print each
+      # test as it runs.
+      - name: Test
+        timeout-minutes: 15
+        run: |
+          failed=()
+          for package in Packages/*; do
+            [ -d "$package/Tests" ] || continue
+            echo "::group::Test $package"
+            script -q /dev/null swift test --package-path "$package" --force-resolved-versions --skip-build < /dev/null || failed+=("$package")
+            echo "::endgroup::"
+          done
+          if [ ${#failed[@]} -gt 0 ]; then
+            echo "::error::tests failed: ${failed[*]}"
+            exit 1
+          fi
 
   app:
     name: App build and unit tests
