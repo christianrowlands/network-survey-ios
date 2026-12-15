@@ -176,6 +176,12 @@ The Survey screen shows:
   how many records are queued, and when NS Analytics last uploaded. **Upload
   now** sends the NS Analytics queue right away.
 
+When a Scout's battery gets down to 20 %, and again at 10 %, the Survey
+screen says so. With the app in the background you get a notification
+instead, if you allowed notifications for Network Survey (the watchlist asks
+for them). The charge comes from the Scout's battery gauge when it has one
+(the T-Display C5), otherwise it is estimated from the battery voltage.
+
 You can lock the phone and put it in a pocket. The survey keeps recording,
 iOS shows the blue location indicator, and a Live Activity on the Lock Screen
 and in the Dynamic Island shows the record count and Scout state. While the

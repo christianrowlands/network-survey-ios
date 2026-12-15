@@ -118,6 +118,7 @@ final class AppModel {
     @ObservationIgnored var isStoppingSurvey = false
     @ObservationIgnored let uploadTransport: BackgroundUploadTransport?
     @ObservationIgnored let roleStore: BoardRoleStore
+    @ObservationIgnored var batteryAlerts = ScoutBatteryAlerts()
     @ObservationIgnored var bluetoothTransport: BLEBoardTransport?
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
     @ObservationIgnored private var launched = false
@@ -350,10 +351,28 @@ final class AppModel {
         while !Task.isCancelled {
             syncLiveActivity()
             updateIdleTimer()
+            checkScoutBatteries()
             if count % 3 == 0 && isScreenActive { await access.refresh() }
             if count % 5 == 0 { nsAnalyticsState = await uploader.state() }
             count += 1
             try? await Task.sleep(for: .seconds(1))
+        }
+    }
+
+    /// Low battery warnings for the Scouts in a running survey (`ScoutBatteryAlerts`):
+    /// a note on the Survey screen, and a notification while the app is in
+    /// the background. The demo Scout's made-up battery is left out.
+    func checkScoutBatteries() {
+        guard survey.isRunning, let missionID = survey.missionId else {
+            batteryAlerts.reset()
+            return
+        }
+        for (board, state) in boardManager.boards where state.assignment != nil && state.connection.isConnected && !isDemo(board) {
+            let percent = state.status.flatMap(BoardBattery.percent)
+            guard let alert = batteryAlerts.check(missionID: missionID, board: board, percent: percent) else { continue }
+            let name = boardName(board)
+            notice = ScoutBatteryAlerts.message(alert, name: name)
+            if !isScreenActive { Task { await ScoutBatteryAlerts.notify(alert, name: name) } }
         }
     }
 
