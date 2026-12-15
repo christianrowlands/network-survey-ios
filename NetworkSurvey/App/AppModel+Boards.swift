@@ -15,6 +15,24 @@ extension AppModel {
             }
     }
 
+    /// A survey runs on the boards (from Start until Stop has finished).
+    var boardsSurveying: Bool { boardManager.capture != nil || boardManager.drain != nil }
+
+    /// The connection line under the board's name.
+    func connectionText(_ board: BoardID) -> String {
+        BoardText.connection(boardManager.boards[board], surveying: boardsSurveying)
+    }
+
+    /// How to turn on a Scout that is off or probably off, nil otherwise.
+    func offAdvice(_ board: BoardID) -> String? {
+        BoardText.offAdvice(boardManager.boards[board], name: boardName(board), surveying: boardsSurveying)
+    }
+
+    /// The advice for the first board in use that is off, for when no board is ready.
+    var offBoardAdvice: String? {
+        boardsInUse.lazy.compactMap { self.offAdvice($0) }.first
+    }
+
     func shortID(_ board: BoardID) -> String {
         if let id = boardManager.boards[board]?.info?.shortID, !id.isEmpty { return id }
         if let id = boardManager.discovered.first(where: { $0.id == board })?.shortID { return id }

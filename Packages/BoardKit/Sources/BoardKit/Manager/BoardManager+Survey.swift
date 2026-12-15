@@ -158,13 +158,24 @@ extension BoardManager {
 
     private func reconnectLoop(_ id: BoardID) async {
         var attempt = 0
+        let began = ContinuousClock.now
+        let unreachableAfter = reconnectPolicy.unreachableAfter
+        // A pending connect never fails on its own, so time decides when the board counts as unreachable.
+        let watch = Task { [weak self] in
+            try? await Task.sleep(for: unreachableAfter)
+            guard !Task.isCancelled else { return }
+            self?.boards[id]?.reconnect?.unreachable = true
+        }
+        defer { watch.cancel() }
         while !Task.isCancelled, wanted.contains(id) {
             let off = boards[id]?.turnedOff == true
             if off {
                 boards[id]?.reconnect = nil
             } else {
                 attempt += 1
-                boards[id, default: BoardState()].reconnect = ReconnectState(attempt: attempt, nextAttempt: nil)
+                boards[id, default: BoardState()].reconnect = ReconnectState(
+                    attempt: attempt, nextAttempt: nil, unreachable: ContinuousClock.now - began >= unreachableAfter
+                )
             }
             do {
                 try await establish(id, timeout: off ? nil : reconnectPolicy.attemptTimeout)

@@ -232,7 +232,7 @@ private struct YourBoardRow: View {
 
     var body: some View {
         let state = model.boardManager.boards[board]
-        let connection = BoardText.connection(state)
+        let connection = model.connectionText(board)
         let ready = state?.isReady == true
         HStack(spacing: Theme.Spacing.m) {
             Image(systemName: "sensor.fill")

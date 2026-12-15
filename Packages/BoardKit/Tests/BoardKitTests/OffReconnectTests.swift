@@ -77,6 +77,32 @@ struct OffReconnectTests {
         central.shutdown()
     }
 
+    @Test("A reconnect that gets no answer marks the board unreachable after the policy's time, and a reconnect clears it")
+    func unreachableAfterAWhile() async throws {
+        let central = SimulatedBLECentral(boardCount: 1, seed: 32)
+        let transport = BLEBoardTransport(central: central, store: known, streamStore: streams, timing: AckedDeliveryTests.timing)
+        // A pending connect, as in the app: one attempt that never times out.
+        let manager = BoardManager(
+            transport: transport, appVersion: "test",
+            reconnectPolicy: ReconnectPolicy(initialDelay: .milliseconds(10), maxDelay: .milliseconds(80), unreachableAfter: .milliseconds(300))
+        )
+        let id = central.boardIDs[0]
+        try await manager.connect(central.peripheralIDs[0])
+        central.injectLinkLoss(id, outOfRange: true)
+        #expect(await eventually { manager.boards[id]?.reconnect != nil })
+        #expect(manager.boards[id]?.reconnect?.unreachable == false)
+        #expect(await eventually { manager.boards[id]?.reconnect?.unreachable == true })
+        #expect(manager.boards[id]?.reconnect?.attempt == 1)
+        central.setInRange(true, id)
+        #expect(await eventually { manager.boards[id]?.isReady == true })
+        #expect(manager.boards[id]?.reconnect == nil)
+        // The next dropout starts counting again.
+        central.injectLinkLoss(id, outOfRange: true)
+        #expect(await eventually { manager.boards[id]?.reconnect != nil })
+        #expect(manager.boards[id]?.reconnect?.unreachable == false)
+        central.shutdown()
+    }
+
     @Test("A board that turns off during the drain after Stop ends it at once, without acking the rest")
     func offDuringDrain() async throws {
         let (central, _, manager) = phone(acked: true, drainStallLimit: .seconds(30))

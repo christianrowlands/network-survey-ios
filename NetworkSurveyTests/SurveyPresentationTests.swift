@@ -64,6 +64,13 @@ struct SurveyPresentationTests {
         #expect(block(0, bluetooth: .off) == .bluetoothOff)
         #expect(block(0, bluetooth: .denied) == .bluetoothDenied)
         #expect(block(0, incompatible: "NS-1A2B") == .boardNeedsUpdate("NS-1A2B"))
+        let off = "NS-91AA is probably off. Hold its IO0 button for 2 seconds to turn it on."
+        #expect(StartBlock.evaluate(setup: setup, readyBoards: 0, realBoardsReady: false, incompatibleBoard: nil,
+                                    bluetooth: .ready, location: .ready, offBoardAdvice: off) == .boardOff(off))
+        #expect(StartBlock.boardOff(off).message == off)
+        // A ready board is enough to start, whatever another one is doing.
+        #expect(StartBlock.evaluate(setup: setup, readyBoards: 1, realBoardsReady: false, incompatibleBoard: nil,
+                                    bluetooth: .ready, location: .ready, offBoardAdvice: off) == nil)
         // The demo board works with Bluetooth off and without location access.
         #expect(block(1, bluetooth: .off, location: .denied) == nil)
         #expect(block(1, real: true, location: .denied) == .locationDenied)
@@ -127,6 +134,38 @@ struct SurveyPresentationTests {
         #expect(BoardBattery.percent(status) == 33)
         status.batteryPercent = 120
         #expect(BoardBattery.percent(status) == 100)
+    }
+
+    @Test("A Scout that turned off, or does not answer with no survey running, says how to turn it on")
+    func offAdvice() {
+        var state = BoardManager.BoardState()
+        state.connection = .disconnected(.linkLost)
+        state.knownModel = .lilygoTDisplayC5
+        state.reconnect = ReconnectState(attempt: 1)
+        #expect(BoardText.connection(state) == "Reconnecting")
+        #expect(BoardText.offAdvice(state, name: "NS-91AA") == nil)
+        // Not answering for a while: probably off, unless a survey runs (then it is likely out of range).
+        state.reconnect?.unreachable = true
+        #expect(BoardText.connection(state) == "Probably off")
+        #expect(BoardText.offAdvice(state, name: "NS-91AA")
+            == "NS-91AA is probably off. Hold its IO0 button for 2 seconds to turn it on.")
+        #expect(BoardText.connection(state, surveying: true) == "Reconnecting")
+        #expect(BoardText.offAdvice(state, name: "NS-91AA", surveying: true) == nil)
+        // A board without a power button is off when it has no power.
+        state.knownModel = .esp32C5Devkitc1
+        #expect(BoardText.offAdvice(state, name: "NS-91AA")
+            == "NS-91AA is probably off. Check that it has power (its light blinks) and is within a few meters.")
+        // The board said it was turning off (BOARD_STATE_OFF): no reconnecting, during a survey too.
+        state.knownModel = .lilygoTDisplayC5
+        state.reconnect = nil
+        state.turnedOff = true
+        #expect(BoardText.connection(state, surveying: true) == "Turned off")
+        #expect(BoardText.offAdvice(state, name: "NS-91AA", surveying: true)
+            == "NS-91AA turned itself off. Hold its IO0 button for 2 seconds to turn it on.")
+        // Connected again: nothing to advise.
+        state.turnedOff = false
+        state.connection = .connected(NSBBoardInfo())
+        #expect(BoardText.offAdvice(state, name: "NS-91AA") == nil)
     }
 
     @Test("Board roles are kept across launches")

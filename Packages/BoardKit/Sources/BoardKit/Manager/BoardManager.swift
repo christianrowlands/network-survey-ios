@@ -48,7 +48,14 @@ public final class BoardManager {
         /// retry: it waits for the board to advertise again (protocol.md,
         /// BoardStatus `state`). Cleared when it connects again.
         public var turnedOff = false
+        /// The model saved when this phone last connected the board, until
+        /// it connects again and `info` says.
+        public var knownModel: NSBBoardModel?
 
+        /// The board's model, from Info or from the last connection.
+        public var model: NSBBoardModel? { info?.boardModel ?? knownModel }
+
+        public init() {}
         /// Records reach this phone with acked delivery on the current connection.
         public var hasAckedDelivery: Bool { hello?.recordsAck == true && connection.isConnected }
 
@@ -271,6 +278,7 @@ public final class BoardManager {
     public func reconnectKnownBoards() async {
         for board in await transport.knownBoards().prefix(Self.maxBoards) where !wanted.contains(board.id) && !updating.contains(board.id) {
             wanted.insert(board.id)
+            boards[board.id, default: BoardState()].knownModel = NSBBoardModel(rawValue: board.modelRawValue)
             if boards[board.id]?.connection.isConnected == true {
                 if boards[board.id]?.isReady != true { startReconnect(board.id) }
             } else {

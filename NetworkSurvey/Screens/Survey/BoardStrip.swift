@@ -99,7 +99,7 @@ struct BoardChip: View {
     }
 
     private func roleLine(_ state: BoardManager.BoardState?) -> String {
-        let connection = BoardText.connection(state)
+        let connection = model.connectionText(board)
         guard connection == "Connected" else { return connection }
         return BoardText.assignment(state?.assignment, status: state?.status) ?? model.role(of: board).title
     }

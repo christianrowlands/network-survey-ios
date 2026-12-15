@@ -217,6 +217,8 @@ enum StartBlock: Equatable {
     case bluetoothOff
     case bluetoothDenied
     case noBoard
+    /// The Scout is off or probably off; the advice says how to turn it on.
+    case boardOff(String)
     case boardNeedsUpdate(String)
     case nothingToSurvey
     case noDestination
@@ -230,6 +232,7 @@ enum StartBlock: Equatable {
         case .bluetoothOff: "Turn on Bluetooth to use your Scout"
         case .bluetoothDenied: "Allow Bluetooth for Network Survey in Settings"
         case .noBoard: "Connect a Scout to start"
+        case .boardOff(let advice): advice
         case .boardNeedsUpdate(let name): "\(name) needs a firmware update before it can survey"
         case .nothingToSurvey: "Choose at least one thing to survey"
         case .noDestination: "Turn on a place for the data to go"
@@ -239,15 +242,18 @@ enum StartBlock: Equatable {
         }
     }
 
+    /// `offBoardAdvice`: how to turn on a Scout in use that is off or
+    /// probably off (`BoardText.offAdvice`).
     static func evaluate(
         setup: SurveySetup, readyBoards: Int, realBoardsReady: Bool, incompatibleBoard: String?,
-        bluetooth: BluetoothAccess, location: LocationAccess, storageAvailable: Bool = true
+        bluetooth: BluetoothAccess, location: LocationAccess, storageAvailable: Bool = true, offBoardAdvice: String? = nil
     ) -> StartBlock? {
         if !storageAvailable { return .storageUnavailable }
         if readyBoards == 0 {
             if bluetooth == .off { return .bluetoothOff }
             if bluetooth == .denied || bluetooth == .restricted { return .bluetoothDenied }
             if let incompatibleBoard { return .boardNeedsUpdate(incompatibleBoard) }
+            if let offBoardAdvice { return .boardOff(offBoardAdvice) }
             return .noBoard
         }
         if setup.protocols.isEmpty { return .nothingToSurvey }

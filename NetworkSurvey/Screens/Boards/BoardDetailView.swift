@@ -27,7 +27,7 @@ struct BoardDetailView: View {
             Section {
                 HStack(spacing: Theme.Spacing.m) {
                     Dot(color: state?.isReady == true ? Theme.Colors.green : Theme.Colors.ink3, size: 10)
-                    Text(BoardText.connection(state))
+                    Text(model.connectionText(board))
                         .font(Theme.Fonts.rowTitle)
                         .foregroundStyle(Theme.Colors.ink)
                         .accessibilityIdentifier("board.connection")
@@ -36,6 +36,11 @@ struct BoardDetailView: View {
                 }
                 if let issue = state?.issue {
                     issueView(issue, name: name)
+                } else if let advice = model.offAdvice(board) {
+                    Text(advice)
+                        .font(Theme.Fonts.body)
+                        .foregroundStyle(Theme.Colors.ink2)
+                        .accessibilityIdentifier("board.offAdvice")
                 }
             }
             .panelRows()

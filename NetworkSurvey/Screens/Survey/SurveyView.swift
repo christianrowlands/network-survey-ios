@@ -207,7 +207,7 @@ struct SurveyView: View {
             setup: currentSetup, readyBoards: ready.count, realBoardsReady: ready.contains { !model.isDemo($0) },
             incompatibleBoard: incompatible.map { model.boardName($0.key) },
             bluetooth: model.access.bluetooth, location: model.access.location,
-            storageAvailable: model.storageProblem == nil
+            storageAvailable: model.storageProblem == nil, offBoardAdvice: model.offBoardAdvice
         )
     }
 

@@ -123,8 +123,10 @@ enum BoardText {
         return "\(role) · \(assignment.channels.count) ch\(current)"
     }
 
-    /// The connection line under a board's name.
-    static func connection(_ state: BoardManager.BoardState?) -> String {
+    /// The connection line under a board's name. `surveying`: a survey is
+    /// running, so a board that does not answer is more likely out of range
+    /// than off (a Scout turns itself off only when it is not surveying).
+    static func connection(_ state: BoardManager.BoardState?, surveying: Bool = false) -> String {
         guard let state else { return "Not connected" }
         if let issue = state.issue {
             switch issue {
@@ -138,6 +140,7 @@ enum BoardText {
         // The app waits for it to advertise again (turned on) instead of retrying.
         if !state.connection.isConnected, state.turnedOff { return "Turned off" }
         if let reconnect = state.reconnect {
+            if reconnect.unreachable && !surveying { return "Probably off" }
             return reconnect.attempt > 1 ? "Reconnecting (try \(reconnect.attempt))" : "Reconnecting"
         }
         switch state.connection {
@@ -152,6 +155,25 @@ enum BoardText {
             case .requested, nil: return "Not connected"
             }
         }
+    }
+
+    /// What to do about a Scout that turned itself off, or that has not
+    /// answered for a while with no survey running: a Scout on battery turns
+    /// itself off after 30 minutes without use. nil otherwise.
+    static func offAdvice(_ state: BoardManager.BoardState?, name: String, surveying: Bool = false) -> String? {
+        guard let state, !state.connection.isConnected, state.issue == nil else { return nil }
+        if state.turnedOff { return "\(name) turned itself off. \(turnOnHint(state.model, turnedOff: true))" }
+        guard let reconnect = state.reconnect, reconnect.unreachable, !surveying else { return nil }
+        return "\(name) is probably off. \(turnOnHint(state.model, turnedOff: false))"
+    }
+
+    /// How to turn the Scout on. Of the supported boards only the T-Display C5
+    /// has a power button; the others are off when they have no power.
+    static func turnOnHint(_ model: NSBBoardModel?, turnedOff: Bool) -> String {
+        if model == .lilygoTDisplayC5 { return "Hold its IO0 button for 2 seconds to turn it on." }
+        return turnedOff
+            ? "Turn it on with its power button."
+            : "Check that it has power (its light blinks) and is within a few meters."
     }
 
     static func issueMessage(_ issue: BoardIssue, name: String) -> String {

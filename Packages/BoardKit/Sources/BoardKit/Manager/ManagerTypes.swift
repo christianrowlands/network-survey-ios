@@ -147,6 +147,16 @@ public enum BoardIssue: Equatable, Sendable {
 public struct ReconnectState: Equatable, Sendable {
     public var attempt: Int
     public var nextAttempt: Date?
+    /// The board has not answered for `ReconnectPolicy.unreachableAfter`. With
+    /// no survey running it is most likely turned off (a Scout turns itself
+    /// off when it is not used for a while) rather than out of range.
+    public var unreachable = false
+
+    public init(attempt: Int, nextAttempt: Date? = nil, unreachable: Bool = false) {
+        self.attempt = attempt
+        self.nextAttempt = nextAttempt
+        self.unreachable = unreachable
+    }
 }
 
 /// Backoff between reconnect attempts: `initialDelay` growing by `multiplier`
@@ -158,12 +168,20 @@ public struct ReconnectPolicy: Equatable, Sendable {
     /// Limit for one connect attempt. nil keeps a pending connect until the
     /// board is in range again (CoreBluetooth connects never time out).
     public var attemptTimeout: Duration?
+    /// How long a reconnect runs before the board counts as unreachable
+    /// (`ReconnectState.unreachable`). A board in range answers within a
+    /// few seconds.
+    public var unreachableAfter: Duration
 
-    public init(initialDelay: Duration = .seconds(1), multiplier: Double = 2, maxDelay: Duration = .seconds(30), attemptTimeout: Duration? = nil) {
+    public init(
+        initialDelay: Duration = .seconds(1), multiplier: Double = 2, maxDelay: Duration = .seconds(30), attemptTimeout: Duration? = nil,
+        unreachableAfter: Duration = .seconds(15)
+    ) {
         self.initialDelay = initialDelay
         self.multiplier = multiplier
         self.maxDelay = maxDelay
         self.attemptTimeout = attemptTimeout
+        self.unreachableAfter = unreachableAfter
     }
 
     public static let standard = ReconnectPolicy()

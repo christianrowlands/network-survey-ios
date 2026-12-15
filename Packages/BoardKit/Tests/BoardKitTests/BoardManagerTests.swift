@@ -341,6 +341,9 @@ struct BoardManagerTests {
         await manager.reconnectKnownBoards()
         try await Task.sleep(for: .milliseconds(100))
         #expect(manager.boards[known.id]?.connection == .connecting)  // A pending connect.
+        // Before it connects, the model comes from the known board list (for "probably off" advice).
+        #expect(manager.boards[known.id]?.model == NSBBoardModel(rawValue: known.knownBoard.modelRawValue))
+        #expect(manager.boards[known.id]?.info == nil)
         central.setInRange(true, known.id)
         #expect(await eventually { manager.boards[known.id]?.isReady == true })
         #expect(manager.boards[central.boardIDs[1]] == nil)

@@ -82,6 +82,13 @@ keeps one pairing: pairing a new phone replaces the old one.
 After pairing, the app reconnects to the Scout on its own whenever it is in
 range. You do not need to pair again.
 
+A Scout on battery turns itself off when it has not been used for 30 minutes,
+never during a survey. It tells the app first, and its row shows **Turned
+off**. When the app cannot reach a Scout for a while and no survey is running,
+the row shows **Probably off**. Either way the Scout's page and the Survey
+screen say how to turn it on: on the LILYGO T-Display C5, hold the **IO0**
+button for 2 seconds. The app connects as soon as it is on.
+
 Tap a Scout under **Your Scouts** to see its details: model, firmware version,
 battery, GPS, what it is doing now, and its role. From there you can
 **Connect** or **Disconnect** it, update its firmware, or **Remove Scout**.
@@ -581,6 +588,10 @@ asks you to confirm.
 - Check that Bluetooth is on (Control Center) and that Network Survey is
   allowed to use it (**Settings > Network Survey > Bluetooth**).
 
+**"Probably off" or "Turned off".** The Scout is off, or out of range with no
+survey running. Turn it on (on the T-Display C5, hold IO0 for 2 seconds) or
+bring it within a few meters; the app connects on its own.
+
 **"Paired with another phone" or "Pairing refused".** The Scout belongs to
 another phone, or its pairing window closed. Hold the Scout's BOOT button for
 about 3 seconds until the LED blinks cyan, then connect again within 60
@@ -601,8 +612,8 @@ download mode instead; just power it up again.) Then connect it in the app
 and follow **Show me how** to forget it in iOS Settings.
 
 **Start is disabled.** The text above the button says why: no Scout
-connected, nothing to survey, no destination turned on, or location not
-allowed.
+connected (or the Scout is off), nothing to survey, no destination turned on,
+or location not allowed.
 
 **Records are being lost.** A Scout chip shows records lost when the
 Bluetooth link cannot keep up, usually because the phone is too far from the
