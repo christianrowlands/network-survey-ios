@@ -54,10 +54,11 @@ struct BoardManagerTests {
         await manager.stopSurvey()
         var capture = SurveyCapture()
         capture.rawFrames = true
+        capture.rawMaxFramesPerSec = 20
         try await manager.startSurvey(capture)
         await rig.advance(byMs: 3_000)
         #expect(await eventually { raw.values.count >= 20 })
-        // At most 20 per second (the default limit), plus one second of slack.
+        // At most 20 per second (the limit asked for), plus one second of slack.
         #expect(raw.values.count <= 80)
         let frame = try #require(raw.values.first?.frame)
         #expect(frame.data.prefix(2) == Data([0x80, 0x00]))

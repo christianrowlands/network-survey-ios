@@ -5,8 +5,9 @@ import Foundation
 /// AP heard in a dwell, within the board's raw frame rate limit. The frames
 /// are well-formed 802.11 beacons (no FCS) built from the AP records.
 extension SimulatedBoardEngine {
-    /// Raw frames per second when Configure.raw_max_frames_per_sec is 0.
-    static let defaultRawFramesPerSecond: UInt32 = 20
+    /// Raw frames per second when Configure.raw_max_frames_per_sec is 0, the
+    /// firmware's default (protocol.md, Configure).
+    static let defaultRawFramesPerSecond: UInt32 = 100
 
     mutating func rawBeacons(for records: [NSBRecord]) -> [NSBRawFrame] {
         let limit = configuration.rawMaxFramesPerSec > 0 ? configuration.rawMaxFramesPerSec : Self.defaultRawFramesPerSecond
