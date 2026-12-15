@@ -175,20 +175,29 @@ and in the Dynamic Island shows the record count and Scout state. While the
 Survey tab is open and the app is in front, the screen stays on.
 
 If a Scout goes out of range, its chip shows **Reconnecting** and the app
-reconnects when it comes back. The Scout keeps surveying and buffering in the
-meantime, and the survey keeps the same Mission ID. With current Scout
-firmware the Scout keeps each record until the app confirms it, so nothing is
-lost to the dropout itself: once it is back it sends what it stored, and the
-Scout's details show **Catching up** until it is done. Those records get the
-phone's location from when they were made, for gaps of up to about 2 hours.
+reconnects when it comes back. The Scout keeps surveying in the meantime, and
+the survey keeps the same Mission ID. How much of the gap is kept depends on
+the Scout:
+
+- **Scouts with PSRAM** (the ESP32-C5 boards) running firmware 0.2.0 or later
+  keep each record until the app confirms it, so nothing is lost to the
+  dropout itself. Once back in range the Scout sends what it stored, and its
+  details show **Catching up** until it is done. Those records get the phone's
+  location from when they were made. Without the phone the Scout keeps
+  surveying until the oldest record it holds is about 2 hours old (as far back
+  as the app keeps locations) or its storage is full, and for at most 4 hours.
+- **Scouts without PSRAM** (C6, S3 and C3 boards), and Scouts with older
+  firmware, work as before: they keep surveying for 5 minutes without the
+  phone, but hold only a few seconds of records and drop the oldest when full,
+  so most of what they hear out of range is lost.
 
 Tap **Stop**, then **Stop survey** to end it. If a Scout is still catching up,
 the survey shows **Finishing** with how much is left to send and saves those
 records before it ends. **Skip** ends it right away and discards what the
 Scout has not sent. If the Scout stops sending for about 15 seconds, the
 survey ends without them and the Scout keeps them for your next survey. A
-Scout that is out of range when you stop also keeps what it stored and hands
-it to the next survey. If the app was closed while a survey ran (for example
+Scout with PSRAM that is out of range when you stop also keeps what it stored
+and hands it to the next survey. If the app was closed while a survey ran (for example
 the phone restarted), the Survey screen offers to **Resume** it or **End it**
 the next time you open the app.
 
