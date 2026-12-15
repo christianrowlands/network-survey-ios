@@ -71,11 +71,17 @@ walkthrough is in the [user guide](docs/user-guide.md).
 |---|---|---|
 | Espressif ESP32-C5-DevKitC-1 | 2.4 and 5 GHz | Tested |
 | Seeed Studio XIAO ESP32-C5 | 2.4 and 5 GHz | Supported, not yet tested on hardware |
+| LILYGO T-Display C5 | 2.4 and 5 GHz | Supported (screen, battery gauge and power button), hardware checks in progress |
 | Espressif ESP32-C6-DevKitC-1 | 2.4 GHz | Supported, not yet tested on hardware |
 | Espressif ESP32-S3-DevKitC-1 | 2.4 GHz | Supported, not yet tested on hardware |
 | Espressif ESP32-C3-DevKitM-1 | 2.4 GHz | Supported, not yet tested on hardware |
 
 An ESP32-C5 board is recommended, since it is the only one that hears 5 GHz.
+The ESP32-C5 boards listed here also have PSRAM, which lets the Scout keep
+its records through a dropped Bluetooth link until the app has them. The C6,
+S3 and C3 boards run without PSRAM and work as with earlier firmware: with the
+link down they keep surveying for 5 minutes, but hold only a few seconds of
+records and drop the oldest.
 Install the firmware from the browser with the web installer, then pair the
 Scout in the app. See the firmware repository's README and hardware guide.
 
