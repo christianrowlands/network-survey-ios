@@ -88,27 +88,22 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # The board protocol's source of truth is the firmware repository. Set the
-      # repository variable FIRMWARE_REPOSITORY (owner/name, public) to compare
-      # against it; without it only the generated Swift is checked.
+      # The board protocol's source of truth is the firmware repository's
+      # default branch. The repository variable FIRMWARE_REPOSITORY (owner/name,
+      # public) points the check at another copy, such as a fork.
       - uses: actions/checkout@v7
-        if: vars.FIRMWARE_REPOSITORY != ''
         with:
-          repository: ${{ vars.FIRMWARE_REPOSITORY }}
+          repository: ${{ vars.FIRMWARE_REPOSITORY || 'christianrowlands/network-survey-esp32' }}
           path: firmware-repo
           persist-credentials: false
 
       - name: Install protoc
         run: brew install protobuf
 
+      # Fails when the proto copy, its test fixtures or the generated Swift
+      # differ from the firmware repository.
       - name: Board protocol in sync
-        env:
-          FIRMWARE_REPOSITORY: ${{ vars.FIRMWARE_REPOSITORY }}
-        run: |
-          if [ -z "$FIRMWARE_REPOSITORY" ]; then
-            echo "::notice::FIRMWARE_REPOSITORY is not set, so the proto copy is not compared with the firmware repository"
-          fi
-          scripts/sync-proto.sh --check "$GITHUB_WORKSPACE/firmware-repo"
+        run: scripts/sync-proto.sh --check "$GITHUB_WORKSPACE/firmware-repo"
 
       - name: NS Messaging gRPC code up to date
         run: scripts/gen-ns-messaging-grpc.sh --check

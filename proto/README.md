@@ -13,3 +13,8 @@ brew install protobuf
 scripts/sync-proto.sh [path/to/network-survey-esp32]   # default: ../network-survey-esp32
 scripts/sync-proto.sh --check                          # fails if anything is stale
 ```
+
+CI runs the check against the firmware repository's default branch
+(`christianrowlands/network-survey-esp32`), so a protocol change there fails
+the iOS build until it is synced here. The repository variable
+`FIRMWARE_REPOSITORY` (`owner/name`, public) points CI at another copy.
