@@ -223,6 +223,36 @@ struct AckedDeliveryTests {
         phone.central.shutdown()
     }
 
+    /// A 1.1 board whose record ring is not in PSRAM (C3, C6, S3 without it)
+    /// answers HelloResult.records_ack false although the phone asked
+    /// (protocol.md section 8, "Turning it on"). The simulated board without
+    /// a record stream answers the same way.
+    @Test("A 1.1 board that declines acked delivery works as a 1.0 board through a dropout and Stop")
+    func declinedByBoard() async throws {
+        let phone = phone(acked: false)
+        let transportEvents = Collector(phone.transport.events())
+        try await phone.manager.connect(phone.central.peripheralIDs[0])
+        #expect(phone.manager.boards[phone.id]?.info?.protocolMinor == UInt32(NSBProtocolVersion.minor.rawValue))
+        #expect(phone.manager.boards[phone.id]?.hello?.recordsAck == false)
+        try await phone.manager.startSurvey(SurveyCapture())
+        await phone.advance(byMs: 1_000)
+        phone.central.injectLinkLoss(phone.id, outOfRange: true)
+        await phone.advance(byMs: 1_000)
+        phone.central.setInRange(true, phone.id)
+        #expect(await eventually { phone.manager.boards[phone.id]?.isReady == true })
+        #expect(phone.manager.boards[phone.id]?.hello?.recordsAck == false)
+        #expect(phone.manager.boards[phone.id]?.hasAckedDelivery == false)
+        #expect(phone.manager.boards[phone.id]?.recordStream == nil)
+        // Stop does not wait for stored records (the drain stall limit is 5 s): the board keeps none.
+        let stopping = ContinuousClock.now
+        await phone.manager.stopSurvey()
+        #expect(ContinuousClock.now - stopping < .seconds(3))
+        #expect(phone.manager.drain == nil)
+        #expect(!transportEvents.values.contains { if case .recordStream = $0 { true } else { false } })
+        #expect(streams.load(phone.id) == nil)
+        phone.central.shutdown()
+    }
+
     @Test("With no survey running nothing is acked; the next survey gets the board's records")
     func noSurveyNoAcks() async throws {
         let phone = phone()
