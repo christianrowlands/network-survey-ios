@@ -17,6 +17,12 @@ struct SurveyRecordingBody: View {
             RecordingHero()
             SectionHeader(title: "Scouts", trailing: "\(model.boardManager.readyBoards.count) connected")
             BoardStrip(onSelect: onSelectBoard)
+            ForEach(boardStopNotices, id: \.self) { notice in
+                Label(notice, systemImage: "exclamationmark.triangle")
+                    .font(Theme.Fonts.body)
+                    .foregroundStyle(Theme.Colors.amberText)
+                    .accessibilityIdentifier("survey.boardStopped")
+            }
             SectionHeader(title: "Records", trailing: "unique this survey")
             ProtocolCounts()
             if watchedSeen > 0 {
@@ -44,6 +50,17 @@ struct SurveyRecordingBody: View {
                     watchedSeen = count
                 }
             } catch {}
+        }
+    }
+
+    /// Scouts that stopped capturing by themselves during this survey (away
+    /// too long) and are back at work: the survey has a gap for them.
+    private var boardStopNotices: [String] {
+        model.boardsInUse.compactMap { board in
+            guard let state = model.boardManager.boards[board], state.isReady, state.assignment != nil,
+                  let stop = state.boardStop
+            else { return nil }
+            return BoardText.stopNotice(stop, name: model.boardName(board))
         }
     }
 

@@ -67,6 +67,33 @@ struct BoardManagerTests {
         await rig.shutdown()
     }
 
+    @Test("A survey the board ended by itself is kept until the next survey starts; the phone's Stop is not")
+    func boardStop() async throws {
+        let rig = RigKind.simulatedTransport.make()
+        let manager = makeManager(rig)
+        let id = rig.boardIDs[0]
+        try await manager.connect(rig.key(id))
+        try await manager.startSurvey(SurveyCapture())
+        var status = NSBBoardStatus()
+        status.state = .idle
+        status.stopReason = .locationWindow
+        manager.handle(.status(id, status))
+        #expect(manager.boards[id]?.boardStop?.reason == .locationWindow)
+        // Surveying again (stop_reason NONE), then the phone's Stop: the board's own stop stays.
+        status.state = .surveying
+        status.stopReason = .none
+        manager.handle(.status(id, status))
+        status.state = .idle
+        status.stopReason = .stop
+        manager.handle(.status(id, status))
+        #expect(manager.boards[id]?.boardStop?.reason == .locationWindow)
+        await manager.stopSurvey()
+        try await manager.startSurvey(SurveyCapture())
+        #expect(manager.boards[id]?.boardStop == nil)
+        await manager.stopSurvey()
+        await rig.shutdown()
+    }
+
     @Test("Sequence gaps are counted per board", arguments: RigKind.allCases)
     func gaps(kind: RigKind) async throws {
         let rig = kind.make(boards: 2)

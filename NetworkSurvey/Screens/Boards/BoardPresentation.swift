@@ -176,6 +176,28 @@ enum BoardText {
             : "Check that it has power (its light blinks) and is within a few meters."
     }
 
+    /// Why a Scout ended its survey by itself (BoardStatus.stop_reason), in
+    /// plain words. nil for the phone's Stop and for no stop.
+    static func stopText(_ reason: NSBStopReason) -> String? {
+        switch reason {
+        case .orphanTimeout: "Out of range for 5 minutes"
+        case .locationWindow: "Out of range longer than this iPhone keeps locations"
+        case .storageFull: "Its storage filled up while out of range"
+        case .orphanLimit: "Out of range for the longest time it surveys alone"
+        case .ota: "A firmware update started"
+        default: nil
+        }
+    }
+
+    /// The Survey screen's note about a Scout that stopped capturing by itself
+    /// during this survey and was started again when it came back.
+    static func stopNotice(_ stop: BoardStop, name: String) -> String? {
+        guard let why = stopText(stop.reason) else { return nil }
+        let time = stop.noticedAt.formatted(date: .omitted, time: .shortened)
+        return "\(name) stopped capturing by itself (\(why.prefix(1).lowercased() + why.dropFirst())), so this survey has a gap. "
+            + "It was started again when it reconnected at \(time)."
+    }
+
     static func issueMessage(_ issue: BoardIssue, name: String) -> String {
         switch issue {
         case .bondMissing:

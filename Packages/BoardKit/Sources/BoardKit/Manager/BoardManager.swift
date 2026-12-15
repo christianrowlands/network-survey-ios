@@ -48,6 +48,10 @@ public final class BoardManager {
         /// retry: it waits for the board to advertise again (protocol.md,
         /// BoardStatus `state`). Cleared when it connects again.
         public var turnedOff = false
+        /// The board ended a survey by itself (`BoardStatus.stop_reason`).
+        /// Kept after the board surveys again, so the gap can be explained,
+        /// until the next survey starts.
+        public var boardStop: BoardStop?
         /// The model saved when this phone last connected the board, until
         /// it connects again and `info` says.
         public var knownModel: NSBBoardModel?
@@ -370,6 +374,7 @@ public final class BoardManager {
             if !drops.isEmpty { eventOut.send(.drops(id, drops)) }
             if status.stopReason != previous?.stopReason, status.stopReason != .none {
                 Self.log.notice("board \(id.description, privacy: .public) stopped surveying: \(String(describing: status.stopReason), privacy: .public)")
+                if status.stopReason != .stop { boards[id]?.boardStop = BoardStop(reason: status.stopReason, noticedAt: Date()) }
             }
         case .recordStream(let id, let update):
             boards[id]?.recordStream = update

@@ -198,6 +198,11 @@ the Scout:
   phone, but hold only a few seconds of records and drop the oldest when full,
   so most of what they hear out of range is lost.
 
+A Scout that stopped surveying by itself while it was away is started again
+when it reconnects. The Survey screen then says why it stopped and when it
+came back, since the survey has a gap for that Scout, and its details show
+the reason under **Stopped capturing**.
+
 Tap **Stop**, then **Stop survey** to end it. If a Scout is still catching up,
 the survey shows **Finishing** with how much is left to send and saves those
 records before it ends. **Skip** ends it right away and discards what the

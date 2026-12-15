@@ -168,6 +168,23 @@ struct SurveyPresentationTests {
         #expect(BoardText.offAdvice(state, name: "NS-91AA") == nil)
     }
 
+    @Test("Why a Scout stopped capturing by itself, in plain words; the phone's Stop needs none")
+    func boardStopText() {
+        #expect(BoardText.stopText(.stop) == nil)
+        #expect(BoardText.stopText(.none) == nil)
+        #expect(BoardText.stopText(.orphanTimeout) == "Out of range for 5 minutes")
+        #expect(BoardText.stopText(.locationWindow) == "Out of range longer than this iPhone keeps locations")
+        #expect(BoardText.stopText(.storageFull) == "Its storage filled up while out of range")
+        #expect(BoardText.stopText(.orphanLimit) == "Out of range for the longest time it surveys alone")
+        #expect(BoardText.stopText(.ota) == "A firmware update started")
+        let at = Date(timeIntervalSince1970: 1_800_000_000)
+        let time = at.formatted(date: .omitted, time: .shortened)
+        #expect(BoardText.stopNotice(BoardStop(reason: .locationWindow, noticedAt: at), name: "NS-91AA")
+            == "NS-91AA stopped capturing by itself (out of range longer than this iPhone keeps locations), so this survey has a gap. "
+            + "It was started again when it reconnected at \(time).")
+        #expect(BoardText.stopNotice(BoardStop(reason: .stop, noticedAt: at), name: "NS-91AA") == nil)
+    }
+
     @Test("Board roles are kept across launches")
     func roleStore() throws {
         let defaults = try #require(UserDefaults(suiteName: "role-store-test"))

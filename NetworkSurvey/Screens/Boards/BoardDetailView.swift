@@ -67,7 +67,7 @@ struct BoardDetailView: View {
                             value: "\(Int64(status.backlogBytes).formatted(.byteCount(style: .file))) to go"
                         )
                     }
-                    if let ended = Self.stopText(status.stopReason) {
+                    if let stop = state?.boardStop, let ended = BoardText.stopText(stop.reason) {
                         // Explains a gap in the survey: the Scout stopped on its own while away.
                         LabeledContent("Stopped capturing", value: ended)
                             .foregroundStyle(Theme.Colors.amberText)
@@ -238,17 +238,6 @@ struct BoardDetailView: View {
                 } message: {
                     Text("The Scout deletes them. They will not be in any survey.")
                 }
-        }
-    }
-
-    /// Why a Scout without the phone ended its survey by itself, if it did.
-    static func stopText(_ reason: NSBStopReason) -> String? {
-        switch reason {
-        case .orphanTimeout: "Out of range too long"
-        case .locationWindow: "Out of range longer than this iPhone keeps locations"
-        case .storageFull: "Storage full"
-        case .orphanLimit: "Out of range for the longest time allowed"
-        default: nil
         }
     }
 

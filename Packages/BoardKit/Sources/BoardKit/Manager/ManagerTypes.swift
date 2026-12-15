@@ -144,6 +144,19 @@ public enum BoardIssue: Equatable, Sendable {
     case configureFailed(String)
 }
 
+/// A survey the board ended by itself (BoardStatus.stop_reason other than
+/// the phone's Stop), for example after it was away from the phone too long.
+public struct BoardStop: Equatable, Sendable {
+    public var reason: NSBStopReason
+    /// When this phone learned of it (the board's status does not say when).
+    public var noticedAt: Date
+
+    public init(reason: NSBStopReason, noticedAt: Date) {
+        self.reason = reason
+        self.noticedAt = noticedAt
+    }
+}
+
 public struct ReconnectState: Equatable, Sendable {
     public var attempt: Int
     public var nextAttempt: Date?

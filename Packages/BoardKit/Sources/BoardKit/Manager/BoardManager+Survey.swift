@@ -12,7 +12,10 @@ extension BoardManager {
     public func startSurvey(_ capture: SurveyCapture) async throws -> [BoardID: BoardAssignment] {
         guard !readyBoards.isEmpty else { throw BoardManagerError.notReady }
         router.beginSurvey()
-        for id in boards.keys { boards[id]?.counters = BoardCounters() }
+        for id in boards.keys {
+            boards[id]?.counters = BoardCounters()
+            boards[id]?.boardStop = nil
+        }
         self.capture = capture
         await beginConsumingRecords()
         let plan = await rebalance(force: Set(readyBoards))
