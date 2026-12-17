@@ -207,7 +207,7 @@ private struct FolderSection: View {
             }
             Spacer()
             if folder.isRecording {
-                TagPill(text: "Recording", color: Theme.Colors.red)
+                TagPill(text: "Surveying", color: Theme.Colors.red)
                     .textCase(nil)
             } else {
                 Menu {

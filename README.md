@@ -55,9 +55,9 @@ with simulated data.
   with a history of when and where it was seen
 - **Several boards:** up to four boards at once. The app splits the channels
   between them automatically, or you set each board's role.
-- **Privacy controls:** privacy zones where nothing is recorded, an ignore
+- **Privacy controls:** privacy zones where nothing is collected, an ignore
   list, and a badge and filter for randomized MAC addresses
-- **Keeps going in your pocket:** a survey keeps recording with the screen
+- **Keeps going in your pocket:** a survey keeps going with the screen
   locked, with a Live Activity on the Lock Screen and Dynamic Island
 - **Location:** from the phone, or from a GPS receiver on the board
 - **Board firmware updates** over Bluetooth, with signed releases

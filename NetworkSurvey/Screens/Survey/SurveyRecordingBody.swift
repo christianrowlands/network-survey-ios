@@ -84,7 +84,7 @@ private struct RecordingHero: View {
                 VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                     HStack(spacing: Theme.Spacing.s) {
                         Dot(color: survey.state == .stopping ? Theme.Colors.amber : Theme.Colors.red, size: 10)
-                        Text(survey.state == .stopping ? "Stopping" : "Recording")
+                        Text(survey.state == .stopping ? "Stopping" : "Surveying")
                             .font(Theme.Fonts.label)
                             .foregroundStyle(survey.state == .stopping ? Theme.Colors.amberText : Theme.Colors.heroRedInk)
                     }

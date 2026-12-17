@@ -28,14 +28,14 @@ struct WelcomeView: View {
             VStack(spacing: Theme.Spacing.xl) {
                 BrandLockup(width: 180)
                     .padding(.top, 56)
-                Text("Map the Wi-Fi and Bluetooth around you.")
+                Text("Map the Wi-Fi and Bluetooth around you")
                     .font(Theme.Fonts.screenTitle)
                     .foregroundStyle(Theme.Colors.ink)
                     .multilineTextAlignment(.center)
                 VStack(alignment: .leading, spacing: Theme.Spacing.m) {
                     GuidePoint("map", "See every access point and Bluetooth device you pass, on a map.")
                     GuidePoint("doc.text", "Save surveys as CSV files you can open anywhere.")
-                    GuidePoint("person.3", "Share them with your team in NS Analytics.")
+                    GuidePoint("icloud.and.arrow.up", "Upload surveys to your NS Analytics workspace.")
                     GuidePoint("lock", "Your data stays on this iPhone unless you choose to send it.")
                 }
             }
@@ -48,8 +48,8 @@ struct WelcomeView: View {
 
     private var scout: some View {
         GuidePage(symbol: "sensor.fill", title: "You'll need an NS Scout") {
-            GuideText("iPhones don't let apps scan Wi-Fi, so Network Survey uses an NS Scout: a small sensor that listens for Wi-Fi and Bluetooth and sends what it hears to this iPhone.")
-            GuideText("It's an inexpensive ESP32 board you can buy online and set up in a few minutes. No Scout yet? Try the demo Scout to see how a survey works, or see which Bluetooth devices this iPhone can hear on its own.")
+            GuideText("iPhones don't let apps scan Wi-Fi, so Network Survey uses an NS Scout: a small ESP32 board that listens for Wi-Fi and Bluetooth and sends what it hears to this iPhone.")
+            GuideText("You can buy one online and set it up in a few minutes. No Scout yet? Try the demo Scout to see how a survey works, or see which Bluetooth devices this iPhone can hear on its own.")
         }
     }
 

@@ -162,7 +162,7 @@ struct SurveyView: View {
                         Task { await model.stopSurvey() }
                     }
                     .accessibilityIdentifier("survey.confirmStop")
-                    Button("Keep recording", role: .cancel) {}
+                    Button("Keep surveying", role: .cancel) {}
                 } message: {
                     Text(stopMessage)
                 }
@@ -221,7 +221,7 @@ struct SurveyView: View {
     }
 
     private var stopMessage: String {
-        var message = "The Scouts stop recording and the files are closed."
+        var message = "The Scouts stop collecting and the files are closed."
         if model.survey.destinations.contains(where: { $0.name == "nsAnalytics" }) {
             message += " Records waiting for NS Analytics keep uploading."
         }

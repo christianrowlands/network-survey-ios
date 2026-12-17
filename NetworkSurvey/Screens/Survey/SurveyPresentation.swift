@@ -3,7 +3,7 @@ import Foundation
 import SurveyCore
 import SwiftUI
 
-/// What a survey can record, as the Survey screen offers it.
+/// What a survey can collect, as the Survey screen offers it.
 enum SurveyProtocol: CaseIterable, Identifiable {
     case wifiAP, wifiClient, ble, rawFrames
 
@@ -53,7 +53,7 @@ enum SurveyProtocol: CaseIterable, Identifiable {
         }
     }
 
-    /// The name inside a sentence ("Will record Wi-Fi APs and BLE ...").
+    /// The name inside a sentence ("Will collect Wi-Fi access points and BLE devices ...").
     var sentenceName: String {
         switch self {
         case .wifiAP: "Wi-Fi access points"
@@ -64,9 +64,9 @@ enum SurveyProtocol: CaseIterable, Identifiable {
     }
 }
 
-/// Where survey data can go.
+/// Where survey data can go, in the Survey screen's order (the same as Android's).
 enum SurveyDestination: CaseIterable, Identifiable {
-    case logFiles, mqtt, grpc, nsAnalytics
+    case nsAnalytics, logFiles, mqtt, grpc
 
     var id: Self { self }
 
@@ -106,7 +106,7 @@ enum SurveyDestination: CaseIterable, Identifiable {
         }
     }
 
-    /// The name inside a sentence ("... to files on this iPhone and your MQTT broker").
+    /// The name inside a sentence ("... for files on this iPhone and your MQTT broker").
     var sentenceName: String {
         switch self {
         case .logFiles: "files on this iPhone"
@@ -175,7 +175,8 @@ struct SurveySetup: Equatable {
         SurveyProtocol.allCases.filter(protocols.contains)
     }
 
-    /// "Will save Wi-Fi access points and clients to files on this iPhone."
+    /// "Will save Wi-Fi access points and clients to files on this iPhone." or, with
+    /// another destination on, "Will collect ... for NS Analytics and files on this iPhone."
     var sentence: String? {
         guard !protocols.isEmpty, !activeDestinations.isEmpty else { return nil }
         var what = orderedProtocols.filter { $0 != .rawFrames || activeDestinations.contains(.logFiles) }.map(\.sentenceName)
@@ -184,8 +185,9 @@ struct SurveySetup: Equatable {
             what[0] = "Wi-Fi access points and clients"
         }
         guard !what.isEmpty else { return nil }
-        let verb = activeDestinations == [.logFiles] ? "save" : "record"
-        return "Will \(verb) \(Self.list(what)) to \(Self.list(activeDestinations.map(\.sentenceName)))."
+        let destinations = Self.list(activeDestinations.map(\.sentenceName))
+        if activeDestinations == [.logFiles] { return "Will save \(Self.list(what)) to \(destinations)." }
+        return "Will collect \(Self.list(what)) for \(destinations)."
     }
 
     /// Parts of the setup that go nowhere.

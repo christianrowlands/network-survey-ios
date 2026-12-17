@@ -130,13 +130,13 @@ final class DataScreensTests: XCTestCase {
         files.tap()
         XCTAssertTrue(app.navigationBars["Files"].waitForExistence(timeout: 5))
         // It shows just this survey, with the file options above it.
-        XCTAssertTrue(app.staticTexts["Recording"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Surveying"].waitForExistence(timeout: 10))
         let enabled = app.switches["files.enabled"]
         for _ in 0..<3 where !enabled.exists { app.collectionViews["files.list"].swipeDown() }
         XCTAssertTrue(enabled.waitForExistence(timeout: 5), "file options sit above the folders")
         let wifiCSV = app.staticTexts["Wi-Fi CSV"]
         XCTAssertTrue(wifiCSV.waitForExistence(timeout: 20), "the running survey's Wi-Fi CSV should be listed")
-        XCTAssertTrue(app.staticTexts["Recording"].exists)
+        XCTAssertTrue(app.staticTexts["Surveying"].exists)
         app.buttons["files.done"].tap()
         XCTAssertTrue(app.navigationBars["Signals"].waitForExistence(timeout: 5))
     }
@@ -233,7 +233,7 @@ final class DataScreensTests: XCTestCase {
         app.tabBars.buttons["Signals"].tap()
         let showLast = app.buttons["noSurvey.showLast"]
         XCTAssertTrue(showLast.waitForExistence(timeout: 5), "a stopped survey should not stay on Lists")
-        XCTAssertTrue(app.staticTexts["Not recording"].exists)
+        XCTAssertTrue(app.staticTexts["Not surveying"].exists)
         showLast.tap()
         XCTAssertTrue(app.descendants(matching: .any)["pastSurvey.bar"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.cells.firstMatch.waitForExistence(timeout: 10), "the past survey's rows are missing")

@@ -10,8 +10,19 @@ final class RegistrationModel {
     enum Phase: Equatable {
         case idle
         case registering
-        case failed(String)
+        /// The message to show, and what can help next.
+        case failed(String, NextStep)
         case registered
+    }
+
+    /// What can help after a registration fails.
+    enum NextStep: Equatable {
+        /// Trying the same code again may work: the network or server had trouble.
+        case retry
+        /// The code expired or was used: only a new code helps.
+        case newCode
+        /// The workspace can't take this phone: nothing in the app helps.
+        case close
     }
 
     /// A link waiting for the user to confirm, from any of the three paths.
@@ -79,8 +90,14 @@ final class RegistrationModel {
             // sheet clears it when the user taps Done.
             phase = .registered
         } catch {
-            phase = .failed(Self.message(for: error))
+            phase = .failed(Self.message(for: error), Self.nextStep(for: error))
         }
+    }
+
+    /// Back to the scanner from a code that can't be used.
+    func scanNewCode() {
+        pendingLink = nil
+        phase = .idle
     }
 
     /// The scan sheet opened: start fresh instead of showing the last attempt.
@@ -111,11 +128,19 @@ final class RegistrationModel {
     static func message(for error: NSAnalyticsRegistrationError) -> String {
         switch error {
         case .network: "Could not reach NS Analytics. Check the connection and try again."
-        case .codeRejected: "This registration code is invalid, expired or already used. Ask a workspace admin for a new one."
-        case .deviceLimit: "The workspace has reached its device limit. Ask a workspace admin to free a slot."
-        case .license: "The workspace license has expired."
+        case .codeRejected: "This code has expired or was already used. Create a new one on the Devices page."
+        case .deviceLimit: "This workspace has no room for another phone. Ask the workspace owner."
+        case .license: "This workspace's license has expired. Ask the workspace owner."
         case .server: "NS Analytics had a problem. Try again in a few minutes."
         case .other(let message): message.map { "Registration failed: \($0)" } ?? "Registration failed."
+        }
+    }
+
+    static func nextStep(for error: NSAnalyticsRegistrationError) -> NextStep {
+        switch error {
+        case .codeRejected: .newCode
+        case .deviceLimit, .license: .close
+        case .network, .server, .other: .retry
         }
     }
 
@@ -123,7 +148,7 @@ final class RegistrationModel {
         switch problem {
         case .notARegistrationLink: "This is not an NS Analytics registration link."
         case .missingToken, .missingWorkspace, .missingServer:
-            "This registration link is incomplete. Ask a workspace admin for a new one."
+            "This registration link is incomplete. Create a new one on the Devices page."
         case .serverNotHTTPS, .badServer, .localServer, .serverTooLong:
             "This registration link points to a server the app cannot use."
         case .nameTooLong: "This registration link has a workspace name that is too long."

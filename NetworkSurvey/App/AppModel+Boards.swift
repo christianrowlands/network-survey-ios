@@ -88,7 +88,7 @@ extension AppModel {
             case .pairingRejected: return BoardText.issueMessage(.pairingRejected, name: name)
             case .timeout: return "\(name) did not answer. Hold it next to your iPhone and try again."
             case .bluetoothUnavailable: return "Bluetooth is not available. Turn it on in Control Center and allow Network Survey to use it."
-            case .cancelled: return "Connecting was cancelled."
+            case .cancelled: return "Connecting was canceled."
             default: return "Could not connect to \(name). Hold it next to your iPhone and try again."
             }
         default:

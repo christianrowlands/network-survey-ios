@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// What an NS Scout is, how to get one, how to install its software and how
+/// What an NS Scout is, how to get one, how to install its firmware and how
 /// to pair it, page by page. Opened from the Scouts screen, the Survey
 /// screen's "Still to do" panel, the welcome and Settings.
 struct ScoutGuideView: View {
@@ -60,19 +60,21 @@ struct ScoutGuideView: View {
 
     private var meet: some View {
         GuidePage(symbol: "sensor.fill", title: "Meet NS Scout") {
-            GuideText("A small sensor that listens for the Wi-Fi and Bluetooth around you and sends what it hears to this iPhone over Bluetooth.")
+            GuideText("A small ESP32 board that listens for the Wi-Fi and Bluetooth around you and sends what it hears to this iPhone over Bluetooth.")
             GuideText("iPhones don't let apps scan Wi-Fi, so the Scout does the listening. Network Survey adds the location and shows it all on the map.")
-            GuidePoint("ear", "It only listens. It never transmits Wi-Fi frames.")
-            GuidePoint("bolt.fill", "Runs on USB power. A phone power bank works in the field.")
+            GuidePoint("wifi", "Hears 2.4 and 5 GHz Wi-Fi: access points, Wi-Fi clients and the networks they look for, and raw frames you can open in Wireshark.")
+            GuidePoint("lock.shield", "Collects security details, noise, and the client count and channel use that some access points report.")
+            GuidePoint("ear", "It only listens. It never transmits Wi-Fi, and its firmware is free and open source.")
+            GuidePoint("bolt.fill", "Runs from a USB charger or power bank.")
             GuidePoint("square.stack.3d.up", "Use up to four Scouts at once to cover more channels.")
         }
     }
 
     private var get: some View {
         GuidePage(symbol: "shippingbox.fill", title: "Get a Scout") {
-            GuideText("An NS Scout is an inexpensive ESP32 development board running the free Network Survey Scout software.")
-            GuidePoint("star.fill", "Recommended: Espressif ESP32-C5-DevKitC-1. The ESP32-C5 is the only chip that hears 5 GHz Wi-Fi as well as 2.4 GHz.")
-            GuidePoint("checklist", "Also works: Seeed Studio XIAO ESP32-C5, and ESP32-C6, ESP32-S3 or ESP32-C3 boards (2.4 GHz only).")
+            GuideText("An NS Scout is an ESP32-C5 board, ready to use with nothing to solder, running the free Network Survey Scout firmware.")
+            GuidePoint("star.fill", "Tested and recommended: Espressif ESP32-C5-DevKitC-1.")
+            GuidePoint("checklist", "Also works: Seeed Studio XIAO ESP32-C5. Boards with older ESP32 chips (C6, S3, C3) work too, but hear only 2.4 GHz.")
             GuidePoint("cable.connector", "You also need a USB cable that carries data, not just power.")
             Button {
                 web = WebPage(url: Links.scout)
@@ -86,11 +88,11 @@ struct ScoutGuideView: View {
     }
 
     private var install: some View {
-        GuidePage(symbol: "laptopcomputer.and.arrow.down", title: "Install the Scout software") {
+        GuidePage(symbol: "laptopcomputer.and.arrow.down", title: "Install the Scout firmware") {
             GuideText("Do this once, on a computer with Chrome or Edge.")
             GuideStep(1, "Plug the board into the computer with the USB cable.")
             GuideStep(2, "Go to \(Links.scoutInstaller.host() ?? "the installer page") and click Install.")
-            GuideStep(3, "Pick the board's port when the browser asks, then wait for it to finish.")
+            GuideStep(3, "Pick the board's port when the browser asks. When it finishes, it shows the Scout's name, like NS-1A2B.")
             GuideText("Or send yourself the link:")
             HStack(spacing: Theme.Spacing.m) {
                 ShareLink(item: Links.scoutInstaller) {
@@ -112,15 +114,11 @@ struct ScoutGuideView: View {
 
     private var pair: some View {
         GuidePage(symbol: "link", title: "Pair it with this iPhone") {
-            GuideStep(1, "Power the Scout. A fast cyan blink means it is ready to pair.")
+            GuideStep(1, "Power the Scout. A new Scout is ready to pair as soon as it is on.")
             GuideStep(2, "Hold it next to your iPhone and open Scouts on the Survey screen.")
             GuideStep(3, "Tap Connect, then tap Pair when iOS asks.")
-            GuideText("The light on the Scout:")
-            GuidePoint("circle.fill", "Fast cyan blink: ready to pair", tint: .cyan)
-            GuidePoint("circle.fill", "Short blue blink: waiting for its phone", tint: .blue)
-            GuidePoint("circle.fill", "Solid blue: connected", tint: .blue)
-            GuidePoint("circle.fill", "Slow green blink: surveying", tint: .green)
-            GuideText("Paired with someone else's phone? Hold the small button labelled BOOT (B on XIAO boards) for 3 seconds. The light blinks cyan and the Scout is ready to pair with you.")
+            // No light colors here: they differ by board, and the T-Display has no light.
+            GuideText("Paired with someone else's phone? Hold its BOOT button for about 3 seconds. It is then ready to pair with you.")
         }
     }
 

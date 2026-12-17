@@ -43,7 +43,7 @@ struct PrivacyZonesView: View {
                 ContentUnavailableView {
                     Label("No privacy zones", systemImage: "hand.raised")
                 } description: {
-                    Text("Add zones on the Map around places such as your home, so nothing is recorded there.")
+                    Text("Add zones on the Map around places such as your home, so nothing is collected there.")
                 } actions: {
                     Button("Add a zone on the Map") { addOnMap() }
                 }
@@ -125,7 +125,7 @@ struct IgnoreListView: View {
                 ContentUnavailableView {
                     Label("Nothing ignored", systemImage: "eye.slash")
                 } description: {
-                    Text("Add networks or devices you never want recorded, such as your own. Use Ignore on a detail screen, or add one here.")
+                    Text("Add networks or devices you never want collected, such as your own. Use Ignore on a detail screen, or add one here.")
                 } actions: {
                     Button("Add entry") { adding = true }
                 }

@@ -153,7 +153,7 @@ private struct DestinationRow: View {
 
     private func detail(configured: Bool) -> String {
         if configured { return setup.details[destination] ?? "" }
-        return destination == .nsAnalytics ? "See your surveys on a team map" : "Not set up"
+        return destination == .nsAnalytics ? "Not connected on this iPhone" : "Not set up"
     }
 }
 

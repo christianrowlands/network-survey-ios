@@ -24,7 +24,7 @@ struct SurveyActivityLockScreen: View {
     }
 }
 
-/// "Recording", "Stopped" or "Check the Scout", with a dot.
+/// "Surveying", "Survey stopped" or "Check the Scout", with a dot.
 struct SurveyActivityBadge: View {
     let state: SurveyActivityAttributes.ContentState
 
@@ -42,7 +42,7 @@ struct SurveyActivityBadge: View {
 
     private var text: String {
         if state.stoppedAt != nil { return "Survey stopped" }
-        return state.problem ?? "Recording"
+        return state.problem ?? "Surveying"
     }
 
     private var color: Color {

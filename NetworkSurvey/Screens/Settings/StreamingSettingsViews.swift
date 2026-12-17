@@ -8,7 +8,7 @@ struct MQTTSettingsView: View {
         Form {
             Group {
                 Section {
-                    Text("Streams every record live to an MQTT broker your team runs, in the NS Messaging format. Most people don't need this: Files and NS Analytics work without a server.")
+                    Text("Streams every record live to an MQTT broker you or your team runs, in the NS Messaging format. Most people don't need this: Files and NS Analytics work without a server.")
                         .font(Theme.Fonts.body)
                         .foregroundStyle(Theme.Colors.ink2)
                 }
@@ -69,7 +69,7 @@ struct GRPCSettingsView: View {
         Form {
             Group {
                 Section {
-                    Text("Streams every record live to a gRPC server your team runs, in the NS Messaging format. Most people don't need this: Files and NS Analytics work without a server.")
+                    Text("Streams every record live to a gRPC server you or your team runs, in the NS Messaging format. Most people don't need this: Files and NS Analytics work without a server.")
                         .font(Theme.Fonts.body)
                         .foregroundStyle(Theme.Colors.ink2)
                 }

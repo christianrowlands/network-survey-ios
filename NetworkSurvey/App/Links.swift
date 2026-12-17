@@ -8,8 +8,8 @@ enum Links {
 
     // MARK: NS Scout
 
-    /// What an NS Scout is, what to buy and where, and how to set it up.
-    static let scout = URL(string: "https://networksurvey.app/scout")!
+    /// The NS Scout page's board list: which boards work and where to buy them.
+    static let scout = URL(string: "https://networksurvey.app/scout#what-you-need")!
     /// The web installer for the Scout firmware (Chrome or Edge on a computer).
     static let scoutInstaller = URL(string: "https://install.networksurvey.app/")!
 

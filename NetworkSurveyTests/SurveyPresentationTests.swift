@@ -28,10 +28,10 @@ struct SurveyPresentationTests {
         settings[Settings.mqttHost] = "broker.example.com"
         settings[Settings.nsAnalyticsWorkspaceName] = "Field team"
         setup = SurveySetup.read(settings, registered: true)
-        #expect(setup.activeDestinations == [.logFiles, .mqtt, .nsAnalytics])
+        #expect(setup.activeDestinations == [.nsAnalytics, .logFiles, .mqtt])
         #expect(setup.details[.mqtt] == "broker.example.com:8883")
         #expect(setup.details[.nsAnalytics] == "Field team")
-        #expect(setup.sentence == "Will record Wi-Fi access points and clients to files on this iPhone, your MQTT broker and NS Analytics.")
+        #expect(setup.sentence == "Will collect Wi-Fi access points and clients for NS Analytics, files on this iPhone and your MQTT broker.")
         // A demo board in use takes NS Analytics out of the survey.
         let demo = SurveySetup.read(settings, registered: true, demoBoardInUse: true)
         #expect(demo.activeDestinations == [.logFiles, .mqtt])
@@ -47,7 +47,7 @@ struct SurveyPresentationTests {
         settings[Settings.grpcHost] = "10.0.0.5"
         let setup = SurveySetup.read(settings, registered: false)
         #expect(setup.warnings == ["Raw frames are only saved to files, so they won't be kept. Turn on Files to keep them."])
-        #expect(setup.sentence == "Will record Wi-Fi access points and clients to your gRPC server.")
+        #expect(setup.sentence == "Will collect Wi-Fi access points and clients for your gRPC server.")
     }
 
     @Test("Start is blocked by the worst problem first")
@@ -154,7 +154,7 @@ struct SurveyPresentationTests {
         // A board without a power button is off when it has no power.
         state.knownModel = .esp32C5Devkitc1
         #expect(BoardText.offAdvice(state, name: "NS-91AA")
-            == "NS-91AA is probably off. Check that it has power (its light blinks) and is within a few meters.")
+            == "NS-91AA is probably off. Check that it has power and is within a few meters.")
         // The board said it was turning off (BOARD_STATE_OFF): no reconnecting, during a survey too.
         state.knownModel = .lilygoTDisplayC5
         state.reconnect = nil

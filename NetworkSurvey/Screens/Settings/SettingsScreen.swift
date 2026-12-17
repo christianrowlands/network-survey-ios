@@ -34,7 +34,7 @@ struct SettingsScreen: View {
                     } header: {
                         Text("Where the data goes")
                     } footer: {
-                        Text("Most people save files and share with NS Analytics. Files also lists each survey's files to share. MQTT and gRPC stream live to a server your team runs.")
+                        Text("Most people save files and share with NS Analytics. Files also lists each survey's files to share. MQTT and gRPC stream live to a server you or your team runs.")
                     }
                     Section {
                         NavigationLink { PrivacyZonesView() } label: {

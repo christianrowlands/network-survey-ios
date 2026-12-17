@@ -131,6 +131,7 @@ struct RegistrationConfirmContent: View {
     let link: NSAnalyticsLink
 
     @Environment(RegistrationModel.self) private var registration
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
@@ -143,15 +144,46 @@ struct RegistrationConfirmContent: View {
                     .font(Theme.Fonts.mono)
                     .foregroundStyle(Theme.Colors.ink2)
             }
+            if let current = registration.registration {
+                // Scanned while registered: say so before the Switch button.
+                Group {
+                    if current.workspaceID == link.workspaceID {
+                        Text("This phone is already registered with this workspace.")
+                    } else {
+                        Text("This phone is already registered with \(Text(current.workspaceName ?? "another workspace").bold()).")
+                    }
+                }
+                .font(Theme.Fonts.body)
+                .foregroundStyle(Theme.Colors.ink)
+            }
             Text("Registering lets this phone upload survey data to the workspace: Wi-Fi access points, Bluetooth devices and device status, each with its location. You can unregister at any time in Settings.")
                 .font(Theme.Fonts.body)
                 .foregroundStyle(Theme.Colors.ink2)
-            if case .failed(let message) = registration.phase {
+            if case .failed(let message, _) = registration.phase {
                 Label(message, systemImage: "exclamationmark.triangle.fill")
                     .font(Theme.Fonts.body)
                     .foregroundStyle(Theme.Colors.red)
             }
             Spacer(minLength: 0)
+            action
+        }
+        .padding(Theme.Spacing.screenGutter)
+        .navigationTitle("Register")
+    }
+
+    /// Register, or after a failure only what can help: the same code again,
+    /// a new code, or nothing (Close).
+    @ViewBuilder private var action: some View {
+        switch failedStep {
+        case .newCode where registration.isScanning:
+            Button("Scan a new code") { registration.scanNewCode() }
+                .buttonStyle(PrimaryButtonStyle())
+                .accessibilityIdentifier("registration.scanNew")
+        case .newCode, .close:
+            Button("Close") { dismiss() }
+                .buttonStyle(PrimaryButtonStyle())
+                .accessibilityIdentifier("registration.close")
+        case .retry, nil:
             Button {
                 Task { await registration.register(link) }
             } label: {
@@ -165,8 +197,11 @@ struct RegistrationConfirmContent: View {
             .disabled(registration.phase == .registering)
             .accessibilityIdentifier("registration.confirm")
         }
-        .padding(Theme.Spacing.screenGutter)
-        .navigationTitle("Register")
+    }
+
+    private var failedStep: RegistrationModel.NextStep? {
+        if case .failed(_, let step) = registration.phase { return step }
+        return nil
     }
 }
 

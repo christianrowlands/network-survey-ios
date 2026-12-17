@@ -173,7 +173,7 @@ enum BoardText {
         if model == .lilygoTDisplayC5 { return "Hold its IO0 button for 2 seconds to turn it on." }
         return turnedOff
             ? "Turn it on with its power button."
-            : "Check that it has power (its light blinks) and is within a few meters."
+            : "Check that it has power and is within a few meters."
     }
 
     /// Why a Scout ended its survey by itself (BoardStatus.stop_reason), in
@@ -203,7 +203,7 @@ enum BoardText {
         case .bondMissing:
             "\(name) no longer has this iPhone's pairing: it was reinstalled, erased or paired with another phone. iOS still remembers the old pairing, so it needs one step in Settings before \(name) can pair again."
         case .pairingRejected:
-            "Pairing did not finish. Connect again and tap Pair when iOS asks. If \(name) is paired with another phone, first hold its BOOT button for 3 seconds until the light blinks cyan."
+            "Pairing did not finish. Connect again and tap Pair when iOS asks. If \(name) is paired with another phone, first hold its BOOT button for about 3 seconds."
         case .incompatible(let reason):
             reason
         case .configureFailed(let reason):

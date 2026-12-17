@@ -13,7 +13,7 @@ struct SessionTitle: View {
         @Bindable var data = data
         Menu {
             Picker("Survey", selection: $data.pickedSessionID) {
-                Text(data.liveSession == nil ? "Current survey" : "This survey (recording)").tag(String?.none)
+                Text(data.liveSession == nil ? "Current survey" : "This survey (running)").tag(String?.none)
                 Section("Past surveys") {
                     ForEach(data.pastSessions) { session in
                         Text(DataFormat.dateTime(session.startedAt)).tag(Optional(session.id))
@@ -48,8 +48,8 @@ struct SessionTitle: View {
     }
 
     private var subtitle: String {
-        guard let session = data.session else { return data.sessions.isEmpty ? "No surveys yet" : "Not recording" }
-        return data.isShowingPast ? "Past: \(DataFormat.dateTime(session.startedAt))" : "Recording"
+        guard let session = data.session else { return data.sessions.isEmpty ? "No surveys yet" : "Not surveying" }
+        return data.isShowingPast ? "Past: \(DataFormat.dateTime(session.startedAt))" : "Surveying"
     }
 }
 
@@ -75,7 +75,7 @@ struct PastSurveyBar: View {
                 Spacer(minLength: 0)
                 Button("Close") { data.showLive() }
                     .font(Theme.Fonts.sectionTitle)
-                    .accessibilityHint(data.liveSession == nil ? "Stops showing this survey" : "Shows the survey recording now")
+                    .accessibilityHint(data.liveSession == nil ? "Stops showing this survey" : "Shows the survey running now")
                     .accessibilityIdentifier("pastSurvey.close")
             }
             .padding(.horizontal, Theme.Spacing.screenGutter)
@@ -105,7 +105,7 @@ struct NoSurveyView: View {
                 if data.sessions.isEmpty {
                     Label("No surveys yet", systemImage: "dot.radiowaves.left.and.right")
                 } else {
-                    Label("Not recording", systemImage: "pause.circle")
+                    Label("Not surveying", systemImage: "pause.circle")
                 }
             } description: {
                 Text(message)

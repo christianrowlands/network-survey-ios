@@ -76,7 +76,7 @@ struct ToolsScreen: View {
             app.showingNearby = true
         } label: {
             ToolRow(title: "Nearby Bluetooth", symbol: "iphone",
-                    detail: recording ? "Not available while a survey records" : "What this iPhone hears. Not saved.",
+                    detail: recording ? "Not available while a survey runs" : "What this iPhone hears. Not saved.",
                     showsChevron: true)
         }
         .disabled(recording)

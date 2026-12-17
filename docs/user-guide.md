@@ -52,20 +52,21 @@ The app has five tabs:
   and the OUI and PLMN lookups.
 - **Settings** is where the data goes, privacy, this phone and help.
 
-## Installing the Scout software
+## Installing the Scout firmware
 
-A new board needs the Scout software once. On a computer with Chrome or Edge,
+A new board needs the Scout firmware once. On a computer with Chrome or Edge,
 go to <https://install.networksurvey.app/> and plug the board in with a USB
 data cable. Click **Connect board** and pick the board from the list your
 browser shows, choose which board it is, then click **Install NS Scout**. It
 takes about a minute, and the installer then shows the Scout's name. Later
-updates install from the app over Bluetooth. Where to buy a board:
-<https://networksurvey.app/scout>.
+updates install from the app over Bluetooth. Which boards work and where to
+buy them: <https://networksurvey.app/scout#what-you-need>.
 
 ## Pairing a Scout
 
-1. Power the Scout. When its LED blinks cyan fast (yellow on the XIAO
-   ESP32-C5), it is ready to pair.
+1. Power the Scout. A new Scout is ready to pair as soon as it is on. Boards
+   with an LED blink it cyan fast (yellow on the XIAO ESP32-C5); the
+   T-Display C5 has no LED.
 2. In the app, open **Survey** and tap **Scouts** (or **Find Scouts** in the
    Still to do list).
 3. Hold the Scout next to your iPhone. It appears under **Scouts in range** as
@@ -76,7 +77,7 @@ updates install from the app over Bluetooth. Where to buy a board:
 A Scout that has never been paired is always ready to pair. A Scout that
 already has a phone is shown as **Paired with another phone** or **Not ready
 to pair**. To pair it with this iPhone, hold its **BOOT** button for about
-3 seconds until the LED blinks cyan, then tap it within 60 seconds. A Scout
+3 seconds, then tap it within 60 seconds. A Scout
 keeps one pairing: pairing a new phone replaces the old one.
 
 After pairing, the app reconnects to the Scout on its own whenever it is in
@@ -150,8 +151,8 @@ you to the right place.
 Raw frames are limited by the Scout's Bluetooth link, so the pcapng file is a
 sample of the traffic, not a full capture. They are only saved to files.
 
-**Where should the data go?** Turn on one or more destinations: **Files**,
-**MQTT**, **gRPC** and **NS Analytics**. A destination that is not set up yet
+**Where should the data go?** Turn on one or more destinations: **NS Analytics**,
+**Files**, **MQTT** and **gRPC**. A destination that is not set up yet
 shows **Set up** (or **Connect** for NS Analytics). See
 [Where the data goes](#where-the-data-goes).
 
@@ -184,7 +185,7 @@ instead, if you allowed notifications for Network Survey (the watchlist asks
 for them). The charge comes from the Scout's battery gauge when it has one
 (the T-Display C5), otherwise it is estimated from the battery voltage.
 
-You can lock the phone and put it in a pocket. The survey keeps recording,
+You can lock the phone and put it in a pocket. The survey keeps going,
 iOS shows the blue location indicator, and a Live Activity on the Lock Screen
 and in the Dynamic Island shows the record count and Scout state. While the
 Survey tab is open and the app is in front, the screen stays on.
@@ -324,7 +325,7 @@ characters from this install's ID.
 
 ## Looking at the data
 
-- **Map** shows what the survey recording now has seen, at the place each one
+- **Map** shows what the survey running now has seen, at the place each one
   was strongest. Nearby markers group into
   clusters; tap a cluster to zoom in, or a marker to open its details. The
   options menu filters by type and band, shows your track, switches to
@@ -365,8 +366,8 @@ characters from this install's ID.
   (**Address registered to** for Bluetooth) on a detail screen to see the
   registry entry, or use
   **Tools > OUI lookup** for any address or its first 6 hex digits.
-- **Between surveys** Signals and the Map show **Not recording** instead of
-  the last survey, because a Scout only hears while a survey records. Tap
+- **Between surveys** Signals and the Map show **Not surveying** instead of
+  the last survey, because a Scout only hears while a survey runs. Tap
   **Show last survey**, or pick any survey from the title menu, to look back
   at one. A **Past survey** bar with its date stays at the top until you tap
   **Close**, and starting a new survey always switches back to it.
@@ -468,8 +469,8 @@ stream them over MQTT. Sightings are kept for 90 days.
 **Nearby Bluetooth** lists the Bluetooth LE devices this iPhone's own radio
 can hear, without a Scout. Open it from **Tools > Nearby Bluetooth**, from the
 link under Still to do on the Survey tab when no Scout is connected, or from
-**Signals > Bluetooth** when no survey is recording. It is not available while
-a survey records.
+**Signals > Bluetooth** when no survey is running. It is not available while
+a survey runs.
 
 It is a separate tool, not a survey:
 
@@ -593,9 +594,9 @@ asks you to confirm.
 ## Troubleshooting
 
 **The Scout does not show under Scouts in range.**
-- Check that it is powered and its LED blinks: cyan fast when it is ready to
-  pair, or a short blue blink every 2 seconds when it is waiting for the phone
-  it is paired with. Hold it within a few meters of the iPhone.
+- Check that it is on. On boards with an LED, it blinks cyan fast when it is
+  ready to pair, or a short blue blink every 2 seconds when it is waiting for
+  the phone it is paired with. Hold it within a few meters of the iPhone.
 - A Scout that is connected to another phone does not advertise. Disconnect
   it there, or switch that phone's Bluetooth off.
 - Check that Bluetooth is on (Control Center) and that Network Survey is
@@ -607,8 +608,7 @@ bring it within a few meters; the app connects on its own.
 
 **"Paired with another phone" or "Pairing refused".** The Scout belongs to
 another phone, or its pairing window closed. Hold the Scout's BOOT button for
-about 3 seconds until the LED blinks cyan, then connect again within 60
-seconds.
+about 3 seconds, then connect again within 60 seconds.
 
 **"Pair this Scout again" or "Pairing lost".** The Scout no longer has this
 iPhone's pairing (it was reinstalled, its pairings were erased, or it was

@@ -52,7 +52,7 @@ final class NearbyBluetoothTests: XCTestCase {
     }
 
     /// With a Scout connected Tools opens Nearby, and the row is dimmed
-    /// while a survey records.
+    /// while a survey runs.
     @MainActor
     func testToolsRowDisabledWhileRecording() {
         let app = XCUIApplication()
@@ -78,8 +78,8 @@ final class NearbyBluetoothTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["survey.heartbeat"].waitForExistence(timeout: 10))
         app.tabBars.buttons["Tools"].tap()
         XCTAssertTrue(row.waitForExistence(timeout: 5))
-        XCTAssertFalse(row.isEnabled, "Nearby Bluetooth must not open while a survey records")
-        XCTAssertTrue(row.label.contains("Not available while a survey records"), row.label)
+        XCTAssertFalse(row.isEnabled, "Nearby Bluetooth must not open while a survey runs")
+        XCTAssertTrue(row.label.contains("Not available while a survey runs"), row.label)
     }
 
     /// Someone looking for Bluetooth in Signals without a survey finds Nearby there.

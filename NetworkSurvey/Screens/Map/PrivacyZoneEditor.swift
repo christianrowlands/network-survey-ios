@@ -52,7 +52,7 @@ struct PrivacyZoneEditor: View {
                                         dismiss()
                                     }
                                 } message: {
-                                    Text("Records inside it will be stored again from now on.")
+                                    Text("Records from inside it will be saved and sent again from now on.")
                                 }
                         }
                     }

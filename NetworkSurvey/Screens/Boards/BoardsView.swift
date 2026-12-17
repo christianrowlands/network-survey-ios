@@ -108,8 +108,8 @@ struct BoardsView: View {
         Section {
             if nearby.isEmpty {
                 Text(searchedLong
-                     ? "No Scouts found. Check that it is plugged in (its light blinks) and within a few meters. A fast cyan blink means it is ready to pair."
-                     : "Plug in your Scout and hold it next to your iPhone.")
+                     ? "No Scouts found. Check that it has power and is within a few meters. If it was used with another phone, hold its BOOT button for about 3 seconds."
+                     : "Turn on your Scout and hold it next to your iPhone.")
                     .font(Theme.Fonts.body)
                     .foregroundStyle(Theme.Colors.ink2)
                     .frame(minHeight: Theme.Spacing.touchTarget)

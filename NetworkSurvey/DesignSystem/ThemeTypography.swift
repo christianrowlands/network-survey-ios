@@ -11,9 +11,9 @@ extension Theme {
         static let caption = Font.caption
         static let label = Font.caption.weight(.medium)
 
-        /// The elapsed-time readout while recording.
+        /// The elapsed-time readout during a survey.
         static let timer = Font.system(.largeTitle, design: .default).weight(.regular).monospacedDigit()
-        /// Small uppercase kicker above a section ("RECORDING"). Callers uppercase the text.
+        /// Small uppercase kicker above a section ("SURVEYING"). Callers uppercase the text.
         static let overline = Font.caption.weight(.medium)
         /// A live number in a row or chip.
         static let counter = Font.subheadline.monospacedDigit()
