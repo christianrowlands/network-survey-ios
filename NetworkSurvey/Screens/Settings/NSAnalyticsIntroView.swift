@@ -16,7 +16,7 @@ struct NSAnalyticsIntroSections: View {
                     Text("NS Analytics")
                         .font(Theme.Fonts.screenTitle)
                         .foregroundStyle(Theme.Colors.ink)
-                    Text("The web companion for Network Survey. Each connected phone uploads its surveys to your workspace.")
+                    Text("The web companion for Network Survey. Each registered phone uploads its surveys to your workspace.")
                         .font(Theme.Fonts.body)
                         .foregroundStyle(Theme.Colors.ink2)
                         .multilineTextAlignment(.center)
@@ -35,7 +35,7 @@ struct NSAnalyticsIntroSections: View {
                      "Go to \(Links.nsAnalyticsHost), open Devices and choose Register Device. No workspace yet? Create one there first.") {
                     EmptyView()
                 }
-                step(2, "Scan the code or paste the link", "That links this phone to the workspace. No password to type. Opened the Devices page on this iPhone? Tap Copy Link on that page, then paste the link here.") {
+                step(2, "Scan the code or paste the link", "That registers this phone with the workspace. No password to type. Opened the Devices page on this iPhone? Tap Copy Link on that page, then paste the link here.") {
                     HStack(spacing: Theme.Spacing.m) {
                         Button {
                             scanning = true
@@ -53,7 +53,7 @@ struct NSAnalyticsIntroSections: View {
                 }
                 RegistrationLinkField()
             } header: {
-                Text("How to connect")
+                Text("How to register")
             } footer: {
                 if let note { Text(note) } else {
                     Text("Only records from surveys that send to NS Analytics are uploaded, and only to this workspace.")

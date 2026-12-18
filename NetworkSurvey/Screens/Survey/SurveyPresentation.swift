@@ -159,7 +159,7 @@ struct SurveySetup: Equatable {
         if registered {
             setup.configured.insert(.nsAnalytics)
             let name = settings[Settings.nsAnalyticsWorkspaceName]
-            setup.details[.nsAnalytics] = name.isEmpty ? "Connected" : name
+            setup.details[.nsAnalytics] = name.isEmpty ? "Registered" : name
         }
         return setup
     }

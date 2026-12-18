@@ -141,11 +141,11 @@ private struct DestinationRow: View {
                     .accessibilityIdentifier("survey.destination.\(destination.title)")
                 }
             } else {
-                Button(destination == .nsAnalytics ? "Connect" : "Set up") {
+                Button(destination == .nsAnalytics ? "Register" : "Set up") {
                     model.open(destination.route)
                 }
                 .buttonStyle(.bordered)
-                .accessibilityLabel("\(destination == .nsAnalytics ? "Connect" : "Set up") \(destination.title)")
+                .accessibilityLabel("\(destination == .nsAnalytics ? "Register" : "Set up") \(destination.title)")
             }
         }
         .opacity(unavailable == nil ? 1 : 0.6)
@@ -153,7 +153,7 @@ private struct DestinationRow: View {
 
     private func detail(configured: Bool) -> String {
         if configured { return setup.details[destination] ?? "" }
-        return destination == .nsAnalytics ? "Not connected on this iPhone" : "Not set up"
+        return destination == .nsAnalytics ? "Not registered on this iPhone" : "Not set up"
     }
 }
 

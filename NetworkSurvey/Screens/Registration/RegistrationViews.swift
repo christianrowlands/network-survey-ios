@@ -222,7 +222,7 @@ struct RegistrationSuccessContent: View {
                     .foregroundStyle(Theme.Colors.green)
                     .symbolEffect(.bounce, value: appeared)
                     .accessibilityHidden(true)
-                Text("Connected")
+                Text("Registered")
                     .font(Theme.Fonts.screenTitle)
                     .foregroundStyle(Theme.Colors.ink)
                 Text("This phone is registered with \(Text(current.workspaceName ?? "your workspace").bold()).")

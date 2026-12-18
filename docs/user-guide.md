@@ -153,7 +153,7 @@ sample of the traffic, not a full capture. They are only saved to files.
 
 **Where should the data go?** Turn on one or more destinations: **NS Analytics**,
 **Files**, **MQTT** and **gRPC**. A destination that is not set up yet
-shows **Set up** (or **Connect** for NS Analytics). See
+shows **Set up** (or **Register** for NS Analytics). See
 [Where the data goes](#where-the-data-goes).
 
 A sentence under the sections says what Start will do, for example "Will save
@@ -295,7 +295,7 @@ workspace on one map. Uploading is optional and needs a workspace.
 
 1. In NS Analytics, a workspace admin creates a device registration QR code
    or link.
-2. In the app, open **Settings > NS Analytics** (or tap **Connect** next to NS
+2. In the app, open **Settings > NS Analytics** (or tap **Register** next to NS
    Analytics on the Survey screen).
 3. Tap **Scan QR code** and point the camera at the code, or copy the link and
    tap **Paste**.

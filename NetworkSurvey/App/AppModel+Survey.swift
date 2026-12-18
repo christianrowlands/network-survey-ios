@@ -112,10 +112,10 @@ extension AppModel {
     static func message(for outcome: NSAnalyticsUploader.Outcome) -> String? {
         switch outcome {
         case .uploaded, .alreadyRunning: nil
-        case .notRegistered: "Connect this iPhone to an NS Analytics workspace first."
+        case .notRegistered: "Register this iPhone with an NS Analytics workspace first."
         case .paused(let until): "Uploads are paused until \(until.formatted(date: .abbreviated, time: .shortened))."
         case .quotaExceeded(let info): info.message.isEmpty ? "The workspace quota is used up." : info.message
-        case .registrationInvalid, .deregistered, .invalidToken: "This iPhone was disconnected from its NS Analytics workspace."
+        case .registrationInvalid, .deregistered, .invalidToken: "This iPhone was unregistered from its NS Analytics workspace."
         case .viewerCannotUpload: "Your workspace role does not allow uploading data."
         case .failed(_, let reason): "Upload stopped: \(reason)"
         }

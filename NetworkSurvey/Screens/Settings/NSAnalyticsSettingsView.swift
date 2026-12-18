@@ -17,7 +17,7 @@ struct NSAnalyticsSettingsView: View {
                 if let current = registration.registration {
                     Section {
                         // Mirrors the intro header, so after connecting the
-                        // page plainly changes from "how to connect" to this.
+                        // page plainly changes from "how to register" to this.
                         VStack(spacing: Theme.Spacing.s) {
                             NSAnalyticsIcon(size: 64)
                             Text(current.workspaceName ?? "Unnamed workspace")
